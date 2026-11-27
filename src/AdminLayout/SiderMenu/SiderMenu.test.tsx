@@ -1,9 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
 import type { MenuProps } from 'antd';
-import SiderMenu from './SiderMenu';
+import SiderMenu, { type MenuDef } from './SiderMenu';
 
 let menuProps: MenuProps | undefined;
+
+const routerState = vi.hoisted(() => ({
+  pathname: '/admin/appSystem/list',
+}));
 
 vi.mock('antd', () => ({
   Menu: (props: MenuProps) => {
@@ -13,7 +17,7 @@ vi.mock('antd', () => ({
 }));
 
 vi.mock('react-router', () => ({
-  useLocation: () => ({ pathname: '/admin/appSystem/list' }),
+  useLocation: () => ({ pathname: routerState.pathname }),
   useNavigate: () => vi.fn(),
 }));
 
@@ -24,6 +28,7 @@ vi.mock('../../ConfigProvider', () => ({
 describe('SiderMenu', () => {
   beforeEach(() => {
     menuProps = undefined;
+    routerState.pathname = '/admin/appSystem/list';
   });
 
   it('uses shared sider menu class for light theme styles', () => {
@@ -36,5 +41,39 @@ describe('SiderMenu', () => {
     render(<SiderMenu menus={[]} theme="dark" />);
 
     expect(menuProps?.className).toBe('admin_sider_menu admin_dark_sider_menu');
+  });
+
+  it('computes openKeys and selectedKeys for nested menus without parentId', () => {
+    const menus: MenuDef[] = [
+      {
+        id: 'system',
+        path: '/admin',
+        title: '系统管理',
+        childrens: [
+          {
+            id: 'app-group',
+            path: '/admin/app',
+            title: '应用中心',
+            childrens: [
+              {
+                id: 'app-list',
+                path: '/admin/appSystem/list',
+                title: '应用列表',
+              },
+            ],
+          },
+          {
+            id: 'role-list',
+            path: '/admin/role/list',
+            title: '角色列表',
+          },
+        ],
+      },
+    ];
+
+    render(<SiderMenu menus={menus} theme="dark" />);
+
+    expect(menuProps?.openKeys).toEqual(['system', 'app-group']);
+    expect(menuProps?.selectedKeys).toEqual(['app-list']);
   });
 });

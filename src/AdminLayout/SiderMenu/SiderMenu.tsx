@@ -1,9 +1,19 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { Menu } from 'antd';
 import type { MenuProps } from 'antd';
 import { useConfig } from '../../ConfigProvider';
+import {
+  buildMenuMap,
+  createMenuPermissionChecker,
+  filterVisibleMenus,
+  findActiveMenuChain,
+  hasVisibleChildren,
+} from '../menuUtils';
 
+/**
+ * 菜单项定义接口
+ */
 export interface MenuDef {
   /** 菜单id */
   id: string;
@@ -26,7 +36,11 @@ export interface MenuDef {
   [key: string]: any;
 }
 
+/**
+ * 侧边栏菜单组件属性接口
+ */
 export interface SiderMenuProp {
+  /** 菜单配置数组 */
   menus: Array<MenuDef>;
   /** 主题 */
   theme: 'light' | 'dark';
@@ -38,12 +52,13 @@ export interface SiderMenuProp {
 
 /**
  * 侧边栏菜单组件
+ * 支持多级嵌套菜单、权限过滤、路由自动高亮与展开
  */
 const SiderMenu: React.FC<SiderMenuProp> = ({
   menus = [],
   theme = 'dark',
   onClickMenu,
-  collapsed = false
+  collapsed = false,
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -52,74 +67,42 @@ const SiderMenu: React.FC<SiderMenuProp> = ({
   // 用于控制用户手动展开/收起的菜单
   const [userOpenKeys, setUserOpenKeys] = useState<string[] | undefined>(undefined);
 
-  /**
-   * 检查菜单是否有权限显示
-   */
-  const checkMenuPermission = useCallback((menu: MenuDef): boolean => {
-    // 如果 show 明确设置为 false,则不显示
-    if (menu.show === false) {
-      return false;
-    }
+  // 菜单权限校验器
+  const checkMenuPermission = useMemo(
+    () => createMenuPermissionChecker(hasPermission, hasRole),
+    [hasPermission, hasRole],
+  );
 
-    // 检查权限
-    if (menu.permission !== undefined && hasPermission) {
-      if (!hasPermission(menu.permission)) {
-        return false;
-      }
-    }
+  // 过滤后的可见菜单树
+  const visibleMenus = useMemo(
+    () => filterVisibleMenus(menus, checkMenuPermission),
+    [menus, checkMenuPermission],
+  );
 
-    // 检查角色
-    if (menu.role !== undefined && hasRole) {
-      if (!hasRole(menu.role)) {
-        return false;
-      }
-    }
+  // 获取可见菜单映射 (id -> menu)
+  const menuMap = useMemo(() => buildMenuMap(visibleMenus), [visibleMenus]);
 
-    return true;
-  }, [hasPermission, hasRole]);
+  // 计算当前激活的菜单链路
+  const activeChain = useMemo(
+    () => findActiveMenuChain(visibleMenus, location.pathname),
+    [visibleMenus, location.pathname],
+  );
 
-  // 获取菜单映射 (id -> menu)
-  const menuMap = useMemo(() => {
-    const map = new Map<string, MenuDef>();
-    const queue = [...menus];
+  // 当前激活叶子菜单
+  const currentMenu = useMemo(
+    () => (activeChain.length > 0 ? activeChain[activeChain.length - 1] : undefined),
+    [activeChain],
+  );
 
-    while (queue.length > 0) {
-      const menu = queue.shift()!;
-      map.set(menu.id, menu);
-      if (menu.childrens) {
-        queue.push(...menu.childrens);
-      }
-    }
-
-    return map;
-  }, [menus]);
-
-  // 使用 useMemo 计算当前菜单
-  const currentMenu = useMemo(() => {
-    // 获取当前路径
-    let path = location.pathname;
-    if (path.endsWith('/')) {
-      path = path.substring(0, path.length - 1);
-    }
-
-    // 查找匹配的菜单
-    const menuList = Array.from(menuMap.values());
-    let currentPath = path;
-
-    while (currentPath !== '/' && currentPath !== '') {
-      for (const menu of menuList) {
-        if (currentPath.indexOf(menu.path) !== -1) {
-          return menu;
-        }
-      }
-      currentPath = currentPath.substring(0, currentPath.lastIndexOf('/'));
-    }
-
-    return undefined;
-  }, [location.pathname, menuMap]);
-
-  // 使用 useMemo 计算需要展开的菜单ID列表
+  // 计算需要自动展开的祖先菜单 ID 列表（优先从 activeChain 提取，兼容无 parentId 的嵌套菜单）
   const openMenuIds = useMemo(() => {
+    if (activeChain.length > 1) {
+      return activeChain
+        .slice(0, -1)
+        .map((item) => item.id)
+        .filter((id): id is string => Boolean(id));
+    }
+
     const ids: string[] = [];
     let menu = currentMenu;
 
@@ -132,50 +115,40 @@ const SiderMenu: React.FC<SiderMenuProp> = ({
     }
 
     return ids;
-  }, [currentMenu, menuMap]);
+  }, [activeChain, currentMenu, menuMap]);
 
-  // 使用 useMemo 计算选中的菜单ID
-  const selectedMenuId = useMemo(() => {
-    return currentMenu ? [currentMenu.id] : [];
-  }, [currentMenu]);
+  // 计算选中的菜单 ID
+  const selectedMenuId = useMemo(
+    () => (currentMenu ? [currentMenu.id] : []),
+    [currentMenu],
+  );
 
-  // 菜单项
+  // 构建 Ant Design Menu items
   const menuItems = useMemo(() => {
     function constructMenu(menuList: Array<MenuDef>): MenuProps['items'] {
       const items: MenuProps['items'] = [];
       for (const menu of menuList) {
-        // 检查菜单权限
-        if (!checkMenuPermission(menu)) {
-          continue;
-        }
-
-        if (!menu.childrens || menu.childrens.length < 1) {
+        if (!hasVisibleChildren(menu)) {
           items.push({
             key: menu.id,
             icon: menu.icon,
             label: menu.title,
           });
-        } else {
-          // 递归构建子菜单
-          const children = constructMenu(menu.childrens);
-
-          // 如果子菜单全部被过滤掉,则父菜单也不显示
-          if (children && children.length > 0) {
-            items.push({
-              key: menu.id,
-              icon: menu.icon,
-              label: menu.title,
-              children,
-            });
-          }
+        } else if (menu.childrens) {
+          items.push({
+            key: menu.id,
+            icon: menu.icon,
+            label: menu.title,
+            children: constructMenu(menu.childrens),
+          });
         }
       }
-
       return items;
     }
 
-    return constructMenu(menus);
-  }, [menus, checkMenuPermission]);
+    return constructMenu(visibleMenus);
+  }, [visibleMenus]);
+
   const menuClassName = theme === 'dark'
     ? 'admin_sider_menu admin_dark_sider_menu'
     : 'admin_sider_menu admin_light_sider_menu';
