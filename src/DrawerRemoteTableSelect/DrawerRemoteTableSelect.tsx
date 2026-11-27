@@ -1,9 +1,11 @@
 import React from 'react';
-import { ConfigProvider as AntdConfigProvider, message } from 'antd';
+import { Button, ConfigProvider as AntdConfigProvider, message } from 'antd';
 import RemoteTable, { RemoteTableProp } from '../RemoteTable';
 import compare from '../utils/compare';
 import SearchBar from '../SearchBar';
 import Drawer from '../Drawer';
+import Grid from '../Grid';
+import './DrawerRemoteTableSelect.less';
 
 /**
  * 抽屉式远程表格选择组件属性接口
@@ -11,18 +13,18 @@ import Drawer from '../Drawer';
  */
 export interface RemoteTableSelectProp extends RemoteTableProp {
   /** 最大可选数量，默认为 Number.MAX_VALUE（无限制） */
-  limit?: number,
+  limit?: number;
   /**
    * 选择变化回调函数
    * @param value 选中的值数组或原始数据数组（取决于 returnSourceData）
    */
-  onChange?: (value: any) => void,
+  onChange?: (value: any) => void;
   /** 当前选中的值 */
-  value?: any,
+  value?: any;
   /** 是否打开抽屉 */
-  open?: boolean,
+  open?: boolean;
   /** 是否禁用，未设置时继承 Ant Design 表单禁用状态 */
-  disabled?: boolean,
+  disabled?: boolean;
   /** 抽屉关闭时的回调函数 */
   onClose?: () => void;
   /** 抽屉宽度 */
@@ -36,7 +38,7 @@ export interface RemoteTableSelectProp extends RemoteTableProp {
    */
   onSearch?: (formValue: any) => any;
   /** 确认时是否返回原始数据对象，false 则返回主键值 */
-  returnSourceData?: boolean
+  returnSourceData?: boolean;
 }
 
 /**
@@ -44,9 +46,11 @@ export interface RemoteTableSelectProp extends RemoteTableProp {
  */
 export interface RemoteTableSelectState {
   /** 临时选中的行主键数组（未确认） */
-  selectedRowTempKeys: Array<string>,
+  selectedRowTempKeys: Array<any>;
   /** 已确认选中的行主键数组 */
-  selectedRowKeys: Array<any>,
+  selectedRowKeys: Array<any>;
+  /** 是否处于移动端视口 */
+  isMobile: boolean;
 }
 
 /**
@@ -63,21 +67,39 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
     limit: Number.MAX_VALUE,
     open: false,
     onClose: () => { },
-    returnSourceData: false
+    returnSourceData: false,
   };
 
   constructor(props: RemoteTableSelectProp) {
     super(props);
+    const initialIsMobile =
+      typeof window !== 'undefined' &&
+      (window.innerWidth || document.documentElement.clientWidth || 0) < 768;
     this.state = {
       /** 临时变更 */
       selectedRowTempKeys: [],
       /** 确认变更 */
-      selectedRowKeys: []
+      selectedRowKeys: [],
+      isMobile: initialIsMobile,
     };
     this.handleSelectChangeOk = this.handleSelectChangeOk.bind(this);
     this.handleSelectChange = this.handleSelectChange.bind(this);
     this.handleSelectAllChange = this.handleSelectAllChange.bind(this);
+    this.handleDrawerClose = this.handleDrawerClose.bind(this);
+    this.handleClearTempSelection = this.handleClearTempSelection.bind(this);
+    this.handleGridChange = this.handleGridChange.bind(this);
     this.keyMapRow = {};
+  }
+
+  /**
+   * 监听断点变化，在移动端自动铺满抽屉宽度并隐藏顶部重复关闭按钮
+   * @param type 视口断点类型
+   */
+  handleGridChange(type: string) {
+    const isMobile = type === 'xs' || type === 'sm';
+    if (isMobile !== this.state.isMobile) {
+      this.setState({ isMobile });
+    }
   }
 
   /**
@@ -89,32 +111,40 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
     if (this.props.disabled) {
       return;
     }
-    const selectedRowTempKeys = JSON.parse(JSON.stringify(this.state.selectedRowTempKeys));
-    for (let i = 0; i < changeRows.length; i++) {
-      const changeRow = changeRows[i];
-      const key: string = changeRow[this.props.primaryKey!];
-      if (selected) {
+    if (this.props.limit === 1 && selected && changeRows.length > 0) {
+      const latestRow = changeRows[changeRows.length - 1];
+      const key = latestRow[this.props.primaryKey!];
+      this.keyMapRow[key] = latestRow;
+      this.setState({ selectedRowTempKeys: [key] });
+      return;
+    }
+
+    if (selected) {
+      for (let i = 0; i < changeRows.length; i++) {
+        const changeRow = changeRows[i];
+        const key = changeRow[this.props.primaryKey!];
         this.keyMapRow[key] = changeRow;
-        let ex = false;
-        for (let h = 0; h < selectedRowTempKeys.length; h++) {
-          if (selectedRowTempKeys[h] === key) {
-            ex = true;
-            break;
+      }
+    }
+
+    this.setState((prevState) => {
+      const selectedRowTempKeys = [...prevState.selectedRowTempKeys];
+      for (let i = 0; i < changeRows.length; i++) {
+        const changeRow = changeRows[i];
+        const key = changeRow[this.props.primaryKey!];
+        if (selected) {
+          if (!selectedRowTempKeys.includes(key)) {
+            selectedRowTempKeys.push(key);
           }
-        }
-        if (!ex) {
-          selectedRowTempKeys.push(key);
-        }
-      } else {
-        for (let h = 0; h < selectedRowTempKeys.length; h++) {
-          if (selectedRowTempKeys[h] === key) {
-            selectedRowTempKeys.splice(h, 1);
-            break;
+        } else {
+          const index = selectedRowTempKeys.indexOf(key);
+          if (index >= 0) {
+            selectedRowTempKeys.splice(index, 1);
           }
         }
       }
-    }
-    this.setState({ selectedRowTempKeys: selectedRowTempKeys });
+      return { selectedRowTempKeys };
+    });
   }
 
   /**
@@ -137,10 +167,28 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
   }
 
   /**
+   * 清空当前抽屉内的临时勾选状态
+   */
+  handleClearTempSelection() {
+    if (this.props.disabled) {
+      return;
+    }
+    this.setState({ selectedRowTempKeys: [] });
+  }
+
+  /**
+   * 关闭抽屉并还原未确认的临时勾选状态
+   */
+  handleDrawerClose() {
+    this.setState({ selectedRowTempKeys: this.state.selectedRowKeys });
+    this.props.onClose?.();
+  }
+
+  /**
    * 通知父组件选择项已变化
    * @param selectedRowKeys 选中的主键数组
    */
-  noticeSelectChange(selectedRowKeys: Array<string>) {
+  noticeSelectChange(selectedRowKeys: Array<any>) {
     let selected: Array<any> = [];
     if (!this.props.returnSourceData) {
       selected = selectedRowKeys;
@@ -165,7 +213,7 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
       return;
     }
     this.setState({
-      selectedRowKeys: this.state.selectedRowTempKeys
+      selectedRowKeys: this.state.selectedRowTempKeys,
     });
     this.noticeSelectChange(this.state.selectedRowTempKeys);
     this.props.onClose?.();
@@ -173,7 +221,7 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
 
   /**
    * 处理默认值
-   * 将 value 属性转换为内部状态
+   * 将 value 属性转换为内部状态；未传 value 时重置为空
    */
   handleDefafultValue() {
     let value = this.props.value;
@@ -182,21 +230,27 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
     } else if (!(value instanceof Array)) {
       value = [value];
     }
-    const selectedRowKeys: Array<string> = [];
+    const selectedRowKeys: Array<any> = [];
     const keyMapRow: { [key: string]: any } = {};
     for (let i = 0; i < value.length; i++) {
       const item = value[i];
-      if (!item) {
+      if (item === null || item === undefined) {
         continue;
       }
-      const primaryKey = item[this.props.primaryKey!];
-      selectedRowKeys.push(primaryKey);
-      keyMapRow[primaryKey] = item;
+      if (typeof item === 'object') {
+        const primaryKey = item[this.props.primaryKey!];
+        if (primaryKey !== undefined) {
+          selectedRowKeys.push(primaryKey);
+          keyMapRow[primaryKey] = item;
+        }
+      } else {
+        selectedRowKeys.push(item);
+      }
     }
     this.keyMapRow = keyMapRow;
     this.setState({
-      selectedRowKeys: selectedRowKeys,
-      selectedRowTempKeys: selectedRowKeys
+      selectedRowKeys,
+      selectedRowTempKeys: selectedRowKeys,
     });
   }
 
@@ -206,50 +260,90 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
 
   componentDidUpdate(prevProps: RemoteTableSelectProp) {
     const value = this.props.value;
-    if (!compare(prevProps.value, value)) {
+    const openedNow = !prevProps.open && Boolean(this.props.open);
+    if (openedNow || !compare(prevProps.value, value)) {
       this.handleDefafultValue();
     }
   }
 
   render() {
-    const selectedRowKeys = this.state.selectedRowKeys;
-    const selectedRowTempKeys = this.state.selectedRowTempKeys;
+    const { selectedRowTempKeys, isMobile } = this.state;
     const { disabled, limit } = this.props;
     const tableProps = { ...this.props };
     delete tableProps.children;
+
+    const drawerClassName = [
+      'drawer-remote-table-select',
+      isMobile ? 'drawer-remote-table-select--mobile' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const selectedCount = selectedRowTempKeys.length;
+
     return (
-      <Drawer
-        title={this.props.title} destroyOnHidden
-        open={this.props.open}
-        onClose={() => {
-          this.setState({ selectedRowTempKeys: selectedRowKeys });
-          if (this.props.onClose) {
-            this.props.onClose();
-          }
-        }}
-        width={this.props.width}>
-        <SearchBar
-          showAddMenu
-          addMenuName='确认'
-          modelName={this.props.modelName}
-          paramName={this.props.paramName}
-          queryMethod={this.props.queryMethod}
-          disabled={disabled}
-          onSearch={this.props.onSearch}
-          onClickAdd={this.handleSelectChangeOk}>
-          {this.props.children}
-        </SearchBar>
-        <RemoteTable
-          {...tableProps}
-          rowSelection={{
-            fixed: true,
-            type: limit === 1 ? 'radio' : 'checkbox',
-            selectedRowKeys: selectedRowTempKeys,
-            getCheckboxProps: () => ({ disabled }),
-            onSelect: this.handleSelectChange,
-            onSelectAll: this.handleSelectAllChange
-          }} />
-      </Drawer>
+      <>
+        <Grid onChange={this.handleGridChange} />
+        <Drawer
+          className={drawerClassName}
+          title={this.props.title}
+          destroyOnHidden
+          open={this.props.open}
+          onClose={this.handleDrawerClose}
+          width={isMobile ? '100%' : this.props.width}
+          footer={(
+            <div className="drawer-remote-table-select__footer">
+              <div className="drawer-remote-table-select__footer-summary">
+                <span>
+                  已选 <strong className="drawer-remote-table-select__footer-count">{selectedCount}</strong> 项
+                </span>
+                {selectedCount > 0 && !disabled && (
+                  <Button
+                    type="link"
+                    size="small"
+                    className="drawer-remote-table-select__clear-btn"
+                    onClick={this.handleClearTempSelection}
+                  >
+                    清空
+                  </Button>
+                )}
+              </div>
+              <div className="drawer-remote-table-select__footer-actions">
+                <Button
+                  type="primary"
+                  disabled={disabled}
+                  onClick={this.handleSelectChangeOk}
+                >
+                  {selectedCount > 0 ? `确认 (${selectedCount})` : '确认'}
+                </Button>
+              </div>
+            </div>
+          )}
+        >
+          <div className="drawer-remote-table-select__body">
+            <SearchBar
+              modelName={this.props.modelName}
+              paramName={this.props.paramName}
+              queryMethod={this.props.queryMethod}
+              disabled={disabled}
+              onSearch={this.props.onSearch}
+            >
+              {this.props.children}
+            </SearchBar>
+            <RemoteTable
+              {...tableProps}
+              rowSelection={{
+                fixed: true,
+                type: limit === 1 ? 'radio' : 'checkbox',
+                selectedRowKeys: selectedRowTempKeys,
+                getCheckboxProps: () => ({ disabled }),
+                onSelect: this.handleSelectChange,
+                onSelectAll: this.handleSelectAllChange,
+              }}
+            />
+          </div>
+        </Drawer>
+      </>
     );
   }
 }

@@ -1,8 +1,8 @@
 import React from 'react';
-import { Tooltip, Modal, message } from 'antd';
-import { ExclamationCircleOutlined } from '@ant-design/icons';
+import { Tooltip } from 'antd';
 import Auth from '../../Auth';
 import FeaturePoint from '../../FeaturePoint';
+import { executeTableAction } from '../actionUtils';
 import './ActionButton.less';
 
 export interface ActionButtonProps {
@@ -84,39 +84,7 @@ const ActionButton: React.FC<ActionButtonProps> = ({
     return null;
   }
 
-  const handleClick = async () => {
-    if (disabled) return;
-
-    // 如果需要确认
-    if (confirm) {
-      const confirmConfig = typeof confirm === 'boolean' ? {} : confirm;
-
-      Modal.confirm({
-        title: confirmConfig.title || '确认操作?',
-        icon: <ExclamationCircleOutlined />,
-        content: confirmConfig.content || '请确认是否继续',
-        okText: confirmConfig.okText || '确认',
-        okType: confirmConfig.okType || 'primary',
-        cancelText: confirmConfig.cancelText || '取消',
-        async onOk() {
-          try {
-            await onClick(record);
-          } catch (error) {
-            console.error('操作失败:', error);
-            message.error('操作失败');
-          }
-        }
-      });
-    } else {
-      // 直接执行
-      try {
-        await onClick(record);
-      } catch (error) {
-        console.error('操作失败:', error);
-        message.error('操作失败');
-      }
-    }
-  };
+  const handleClick = () => executeTableAction({ disabled, confirm, onClick }, record);
 
   const button = (
     <Tooltip placement={placement} title={tooltip}>

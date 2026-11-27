@@ -18,6 +18,8 @@ type DrawerMask = boolean | DrawerMaskConfig;
 export interface DrawerClassProps extends Omit<DrawerProps, 'width' | 'height' | 'mask' | 'maskClosable'> {
   /** 关闭按钮文本，默认 '关闭' */
   closeTxt?: string;
+  /** 是否在抽屉头部显示关闭按钮，默认 true */
+  showCloseButton?: boolean;
   /** 抽屉标题 */
   title?: React.ReactNode;
   /** 子元素内容 */
@@ -102,6 +104,7 @@ export interface DrawerClassProps extends Omit<DrawerProps, 'width' | 'height' |
 class DrawerClass extends React.Component<DrawerClassProps> {
   static defaultProps = {
     closeTxt: '关闭',
+    showCloseButton: true,
     placement: 'right',
     width: 378,
     destroyOnHidden: false,
@@ -138,12 +141,16 @@ class DrawerClass extends React.Component<DrawerClassProps> {
   render() {
     const {
       closeTxt,
+      showCloseButton,
       title,
       children,
       styles,
+      footer,
+      className,
     } = this.props;
     const restProps: Partial<DrawerClassProps> = { ...this.props };
     delete restProps.closeTxt;
+    delete restProps.showCloseButton;
     delete restProps.title;
     delete restProps.children;
     delete restProps.styles;
@@ -152,16 +159,27 @@ class DrawerClass extends React.Component<DrawerClassProps> {
     delete restProps.size;
     delete restProps.mask;
     delete restProps.maskClosable;
+    delete restProps.className;
 
-    // 合并默认样式和用户自定义样式
+    const hasFooter = footer !== undefined && footer !== null;
+    const shouldShowCloseButton = showCloseButton !== false;
+
+    // 合并默认样式和用户自定义样式；存在 footer 时使用弹性高度，避免将 footer 顶出视口
     const mergedStyles = {
       ...styles,
-      body: {
-        paddingBottom: 80,
-        height: 'calc(100vh - 55px)',
-        overflow: 'auto',
-        ...styles?.body,
-      },
+      body: hasFooter
+        ? {
+            flex: 1,
+            minHeight: 0,
+            overflow: 'auto',
+            ...styles?.body,
+          }
+        : {
+            paddingBottom: 80,
+            height: 'calc(100vh - 55px)',
+            overflow: 'auto',
+            ...styles?.body,
+          },
       header: {
         ...styles?.header,
       },
@@ -170,20 +188,34 @@ class DrawerClass extends React.Component<DrawerClassProps> {
       },
     };
 
+    const mergedClassName = ['drawer_box', className].filter(Boolean).join(' ');
+
     return (
       <Drawer
-        className="drawer_box"
         {...restProps}
+        className={mergedClassName}
         size={this.getDrawerSize()}
         mask={this.getDrawerMask()}
         styles={mergedStyles}
         closeIcon={false}
         title={
           <div>
-            <Button icon={<RollbackOutlined />} onClick={(e) => this.props.onClose?.(e)}>
-              {closeTxt}
-            </Button>
-            <span className="drawer_title">{title}</span>
+            {shouldShowCloseButton && (
+              <Button
+                disabled={false}
+                icon={<RollbackOutlined />}
+                onClick={(e) => this.props.onClose?.(e)}
+              >
+                {closeTxt}
+              </Button>
+            )}
+            <span
+              className={
+                shouldShowCloseButton ? 'drawer_title' : 'drawer_title drawer_title--no-close'
+              }
+            >
+              {title}
+            </span>
           </div>
         }
       >

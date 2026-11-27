@@ -86,32 +86,38 @@ class RemoteModalSelectInner extends React.Component<RemoteModalSelectProp, Remo
         if (this.props.disabled) {
             return;
         }
-        const selectedRowTempKeys = JSON.parse(JSON.stringify(this.state.selectedRowTempKeys));
-        for (let i = 0; i < changeRows.length; i++) {
-            const changeRow = changeRows[i];
-            const key = changeRow[this.props.primaryKey!];
-            if (selected) {
+        if (this.props.limit === 1 && selected && changeRows.length > 0) {
+            const latestRow = changeRows[changeRows.length - 1];
+            const key = latestRow[this.props.primaryKey!];
+            this.keyMapRow[key] = latestRow;
+            this.setState({ selectedRowTempKeys: [key] });
+            return;
+        }
+        if (selected) {
+            for (let i = 0; i < changeRows.length; i++) {
+                const changeRow = changeRows[i];
+                const key = changeRow[this.props.primaryKey!];
                 this.keyMapRow[key] = changeRow;
-                let ex = false;
-                for (let h = 0; h < selectedRowTempKeys.length; h++) {
-                    if (selectedRowTempKeys[h] === key) {
-                        ex = true;
-                        break;
+            }
+        }
+        this.setState((prevState) => {
+            const selectedRowTempKeys = [...prevState.selectedRowTempKeys];
+            for (let i = 0; i < changeRows.length; i++) {
+                const changeRow = changeRows[i];
+                const key = changeRow[this.props.primaryKey!];
+                if (selected) {
+                    if (!selectedRowTempKeys.includes(key)) {
+                        selectedRowTempKeys.push(key);
                     }
-                }
-                if (!ex) {
-                    selectedRowTempKeys.push(key);
-                }
-            } else {
-                for (let h = 0; h < selectedRowTempKeys.length; h++) {
-                    if (selectedRowTempKeys[h] === key) {
-                        selectedRowTempKeys.splice(h, 1);
-                        break;
+                } else {
+                    const index = selectedRowTempKeys.indexOf(key);
+                    if (index >= 0) {
+                        selectedRowTempKeys.splice(index, 1);
                     }
                 }
             }
-        }
-        this.setState({ selectedRowTempKeys: selectedRowTempKeys });
+            return { selectedRowTempKeys };
+        });
     }
 
     handleSelectChange(record: any, selected: boolean) {

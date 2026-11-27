@@ -281,3 +281,48 @@ export function hasRoutePermission(
   // 如果权限是字符串，必须拥有该权限
   return config.hasPermission(permissionIds);
 }
+
+/**
+ * 认证与权限校验参数接口
+ */
+export interface AuthPermissionOptions {
+  /** 需要验证的权限，支持单个权限或权限数组 */
+  permission?: string | string[];
+  /** 需要验证的角色，支持单个角色或角色数组 */
+  role?: string | string[];
+  /** 是否需要验证登录状态，默认为 true */
+  requireAuth?: boolean;
+}
+
+/**
+ * 判断用户是否满足登录态、权限与角色要求
+ * 校验逻辑与 Auth 组件保持一致
+ *
+ * @param options 权限与角色校验参数
+ * @param config 全局配置对象
+ * @returns 是否通过校验
+ */
+export function hasAuthPermission(
+  options: AuthPermissionOptions,
+  config: EzAntdConfig
+): boolean {
+  const { permission, role, requireAuth = true } = options;
+
+  // 如果需要验证登录状态且用户未登录，返回 false
+  if (requireAuth && config.isAuthenticated && !config.isAuthenticated()) {
+    return false;
+  }
+
+  // 如果指定了权限，验证权限
+  if (permission !== undefined && config.hasPermission && !config.hasPermission(permission)) {
+    return false;
+  }
+
+  // 如果指定了角色，验证角色
+  if (role !== undefined && config.hasRole && !config.hasRole(role)) {
+    return false;
+  }
+
+  return true;
+}
+

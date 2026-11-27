@@ -23,22 +23,30 @@ vi.mock('../RemoteTable', () => ({
 }));
 
 vi.mock('../SearchBar', () => ({
-  default: ({ children, disabled, onClickAdd }: {
+  default: ({ children, disabled, showAddMenu, onClickAdd }: {
     children?: ReactNode;
     disabled?: boolean;
+    showAddMenu?: boolean;
     onClickAdd?: () => void;
   }) => (
     <div>
-      <button type='button' disabled={disabled} onClick={onClickAdd}>
-        确认
-      </button>
+      {showAddMenu && (
+        <button type='button' disabled={disabled} onClick={onClickAdd}>
+          确认
+        </button>
+      )}
       {children}
     </div>
   ),
 }));
 
 vi.mock('../Drawer', () => ({
-  default: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  default: ({ children, footer }: { children?: ReactNode; footer?: ReactNode }) => (
+    <div>
+      {children}
+      {footer}
+    </div>
+  ),
 }));
 
 describe('Ant Design Form 禁用继承', () => {
@@ -149,7 +157,7 @@ describe('Ant Design Form 禁用继承', () => {
       </Form>
     );
 
-    expect(screen.getByRole('button', { name: '确认' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /确\s*认/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /抽屉筛选项/ })).toBeDisabled();
     expect(screen.getByTestId('remote-table-selection')).toHaveAttribute('data-disabled', 'true');
   });
@@ -163,7 +171,7 @@ describe('Ant Design Form 禁用继承', () => {
       </Form>
     );
 
-    expect(screen.getByRole('button', { name: '确认' })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /确\s*认/ })).not.toBeDisabled();
     expect(screen.getByRole('button', { name: /抽屉筛选项/ })).not.toBeDisabled();
     expect(screen.getByTestId('remote-table-selection')).toHaveAttribute('data-disabled', 'false');
   });

@@ -27,5 +27,8 @@ export {
   getFeaturePointPermission,
   getFirstAccessibleRoute,
   hasFeaturePointPermission,
-  hasRoutePermission
+  hasRoutePermission,
+  hasAuthPermission,
+  type AuthPermissionOptions
 } from './utils';
+

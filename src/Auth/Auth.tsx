@@ -1,5 +1,5 @@
 import React from 'react';
-import { useConfig } from '../ConfigProvider';
+import { hasAuthPermission, useConfig } from '../ConfigProvider';
 
 /**
  * 权限控制组件属性接口
@@ -49,20 +49,10 @@ const Auth: React.FC<AuthProps> = ({
   requireAuth = true,
   children
 }) => {
-  const { isAuthenticated, hasPermission, hasRole } = useConfig();
+  const config = useConfig();
 
-  // 如果需要验证登录状态且用户未登录,则不显示
-  if (requireAuth && isAuthenticated && !isAuthenticated()) {
-    return null;
-  }
-
-  // 如果指定了权限,验证权限
-  if (permission !== undefined && hasPermission && !hasPermission(permission)) {
-    return null;
-  }
-
-  // 如果指定了角色,验证角色
-  if (role !== undefined && hasRole && !hasRole(role)) {
+  // 使用统一的认证与权限判断函数
+  if (!hasAuthPermission({ permission, role, requireAuth }, config)) {
     return null;
   }
 

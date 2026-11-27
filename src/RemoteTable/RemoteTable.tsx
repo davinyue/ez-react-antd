@@ -1,5 +1,15 @@
 import React from 'react';
-import { Table, Divider, Card, Pagination, type TableColumnsType, type TableProps } from 'antd';
+import {
+  Table,
+  Divider,
+  Card,
+  Pagination,
+  Checkbox,
+  Radio,
+  Spin,
+  type TableColumnsType,
+  type TableProps,
+} from 'antd';
 import { connect } from 'react-redux';
 import { Dispatch } from 'redux';
 import { PayloadAction } from '../types';
@@ -59,6 +69,8 @@ export interface RemoteTableState {
   clientWidth: number;
   /** 是否是移动端 */
   isMobile: boolean;
+  /** 非受控模式下移动端选中的行主键集合 */
+  innerSelectedRowKeys: React.Key[];
 }
 
 /**
@@ -98,10 +110,14 @@ class RemoteTable extends React.Component<RemoteTableProp, RemoteTableState> {
     this.handleShowSizeChange = this.handleShowSizeChange.bind(this);
     this.getRowKey = this.getRowKey.bind(this);
     this.showTotal = this.showTotal.bind(this);
+    this.handleMobileSelectAll = this.handleMobileSelectAll.bind(this);
+    this.handleMobileCardClick = this.handleMobileCardClick.bind(this);
+    this.handleMobileSelectRecord = this.handleMobileSelectRecord.bind(this);
 
     this.state = {
       clientWidth: 0,
       isMobile: false,
+      innerSelectedRowKeys: [],
     };
   }
 
@@ -245,27 +261,247 @@ class RemoteTable extends React.Component<RemoteTableProp, RemoteTableState> {
   }
 
   /**
-   * 渲染移动端卡片
+   * 获取当前已选中的行主键列表（受控优先，未传时回退内部状态）
    */
-  renderMobileCard(record: any, index: number) {
-    const { columns, primaryKey } = this.props;
+  getSelectedRowKeys(): React.Key[] {
+    const { rowSelection } = this.props;
+    if (!rowSelection) {
+      return [];
+    }
+    if (rowSelection.selectedRowKeys !== undefined) {
+      return rowSelection.selectedRowKeys;
+    }
+    return this.state.innerSelectedRowKeys;
+  }
+
+  /**
+   * 获取单行选择框属性（如 disabled）
+   */
+  getRecordCheckboxProps(record: any) {
+    const { rowSelection } = this.props;
+    return rowSelection?.getCheckboxProps ? rowSelection.getCheckboxProps(record) : {};
+  }
+
+  /**
+   * 处理移动端单条记录的选中/取消选中
+   */
+  handleMobileSelectRecord(record: any, nativeEvent: Event) {
+    const { rowSelection, pageData = {} } = this.props;
+    if (!rowSelection) {
+      return;
+    }
+    const checkboxProps = this.getRecordCheckboxProps(record);
+    if (checkboxProps?.disabled) {
+      return;
+    }
+
+    const rowKey = this.getRowKey(record);
+    const currentKeys = this.getSelectedRowKeys();
+    const isRadio = rowSelection.type === 'radio';
+    const isCurrentlySelected = currentKeys.includes(rowKey);
+
+    if (isRadio && isCurrentlySelected) {
+      return;
+    }
+
+    const nextSelected = isRadio ? true : !isCurrentlySelected;
+    let nextKeys: React.Key[];
+    if (isRadio) {
+      nextKeys = [rowKey];
+    } else if (nextSelected) {
+      nextKeys = [...currentKeys, rowKey];
+    } else {
+      nextKeys = currentKeys.filter((key) => key !== rowKey);
+    }
+
+    if (rowSelection.selectedRowKeys === undefined) {
+      this.setState({ innerSelectedRowKeys: nextKeys });
+    }
+
+    const records: any[] = pageData.data || [];
+    const nextKeySet = new Set(nextKeys);
+    const selectedRows = records.filter((item) => nextKeySet.has(this.getRowKey(item)));
+
+    rowSelection.onSelect?.(record, nextSelected, selectedRows, nativeEvent);
+    rowSelection.onChange?.(nextKeys, selectedRows, { type: 'single' });
+  }
+
+  /**
+   * 处理移动端整卡点击，过滤卡片内可交互子元素避免误触
+   */
+  handleMobileCardClick(record: any, event: React.MouseEvent<HTMLElement>) {
+    const target = event.target as HTMLElement | null;
+    if (
+      target?.closest(
+        'a, button, input, textarea, select, [role="button"], .card-actions, .remote-table-card__selector, .ant-checkbox-wrapper, .ant-radio-wrapper'
+      )
+    ) {
+      return;
+    }
+    this.handleMobileSelectRecord(record, event.nativeEvent);
+  }
+
+  /**
+   * 处理移动端当前页全选/取消全选
+   */
+  handleMobileSelectAll() {
+    const { rowSelection, pageData = {} } = this.props;
+    if (!rowSelection || rowSelection.type === 'radio') {
+      return;
+    }
+
+    const records: any[] = pageData.data || [];
+    const selectableRecords = records.filter(
+      (record) => !this.getRecordCheckboxProps(record)?.disabled
+    );
+    if (selectableRecords.length === 0) {
+      return;
+    }
+
+    const currentKeys = this.getSelectedRowKeys();
+    const currentKeySet = new Set(currentKeys);
+    const allSelected = selectableRecords.every((record) =>
+      currentKeySet.has(this.getRowKey(record))
+    );
+    const nextSelected = !allSelected;
+
+    const changeRows = selectableRecords.filter((record) => {
+      const key = this.getRowKey(record);
+      return nextSelected ? !currentKeySet.has(key) : currentKeySet.has(key);
+    });
+
+    const changeKeySet = new Set(changeRows.map((record) => this.getRowKey(record)));
+    const nextKeys = nextSelected
+      ? [...currentKeys, ...changeRows.map((record) => this.getRowKey(record))]
+      : currentKeys.filter((key) => !changeKeySet.has(key));
+
+    if (rowSelection.selectedRowKeys === undefined) {
+      this.setState({ innerSelectedRowKeys: nextKeys });
+    }
+
+    const nextKeySet = new Set(nextKeys);
+    const selectedRows = records.filter((item) => nextKeySet.has(this.getRowKey(item)));
+
+    rowSelection.onSelectAll?.(nextSelected, selectedRows, changeRows);
+    rowSelection.onChange?.(nextKeys, selectedRows, { type: 'all' });
+  }
+
+  /**
+   * 渲染移动端顶部选择工具条
+   */
+  renderMobileSelectionBar(records: any[], selectedRowKeys: React.Key[]) {
+    const { rowSelection } = this.props;
+    if (!rowSelection || records.length === 0) {
+      return null;
+    }
+
+    const isRadio = rowSelection.type === 'radio';
+    const selectableRecords = records.filter(
+      (record) => !this.getRecordCheckboxProps(record)?.disabled
+    );
+    const selectedKeySet = new Set(selectedRowKeys);
+    const selectedOnPageCount = selectableRecords.filter((record) =>
+      selectedKeySet.has(this.getRowKey(record))
+    ).length;
+    const allPageSelected =
+      selectableRecords.length > 0 && selectedOnPageCount === selectableRecords.length;
+    const somePageSelected =
+      selectedOnPageCount > 0 && selectedOnPageCount < selectableRecords.length;
 
     return (
-      <Card key={record[primaryKey!]} size="small" className="remote-table-card">
-        {columns.map((col: any) => {
-          // 跳过操作列,操作按钮单独渲染
-          if (col.dataIndex === 'action' || !col.dataIndex) {
-            return null;
-          }
+      <div className="remote-table-mobile-selection-bar">
+        <div className="remote-table-mobile-selection-bar__left">
+          {isRadio ? (
+            <span className="remote-table-mobile-selection-bar__hint">点击卡片单选一项</span>
+          ) : !rowSelection.hideSelectAll ? (
+            <Checkbox
+              checked={allPageSelected}
+              indeterminate={somePageSelected}
+              disabled={selectableRecords.length === 0}
+              onChange={this.handleMobileSelectAll}
+            >
+              全选当页
+            </Checkbox>
+          ) : null}
+        </div>
+        <span className="remote-table-mobile-selection-bar__stats">
+          本页 {records.length} 条 · 已选 <strong>{selectedRowKeys.length}</strong> 项
+        </span>
+      </div>
+    );
+  }
 
+  /**
+   * 判断列是否为移动端操作列，避免将未配置 dataIndex 的展示列误归入操作区
+   */
+  isMobileActionColumn(col: any): boolean {
+    if (col.dataIndex === 'action' || col.key === 'action') {
+      return true;
+    }
+    if (!col.dataIndex) {
+      if (typeof col.title === 'string') {
+        const normalizedTitle = col.title.trim();
+        return normalizedTitle === '' || /^(操作|actions?)$/i.test(normalizedTitle);
+      }
+      return !col.title;
+    }
+    return false;
+  }
+
+  /**
+   * 生成移动端列渲染的唯一 key，防止多列缺少 key/dataIndex 时出现重复 key 导致 React 节点残留
+   */
+  getMobileColumnKey(col: any, colIndex: number): string {
+    if (col.key !== undefined && col.key !== null && col.key !== '') {
+      return String(col.key);
+    }
+    if (col.dataIndex !== undefined && col.dataIndex !== null && col.dataIndex !== '') {
+      const dataIndexKey = Array.isArray(col.dataIndex)
+        ? col.dataIndex.join('.')
+        : String(col.dataIndex);
+      return `${dataIndexKey}-${colIndex}`;
+    }
+    return `col-${colIndex}`;
+  }
+
+  /**
+   * 渲染移动端卡片
+   */
+  renderMobileCard(record: any, index: number, selectedKeySet: Set<React.Key>) {
+    const { columns, rowSelection } = this.props;
+    const rowKey = this.getRowKey(record);
+    const isSelectable = Boolean(rowSelection);
+    const isRadio = rowSelection?.type === 'radio';
+    const checkboxProps = isSelectable ? this.getRecordCheckboxProps(record) : undefined;
+    const isDisabled = Boolean(checkboxProps?.disabled);
+    const isSelected = isSelectable && selectedKeySet.has(rowKey);
+
+    const cardClassName = [
+      'remote-table-card',
+      isSelectable ? 'remote-table-card--selectable' : '',
+      isSelected ? 'remote-table-card--selected' : '',
+      isDisabled ? 'remote-table-card--disabled' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const indexedColumns = columns.map((col: any, colIndex: number) => ({ col, colIndex }));
+    const displayColumns = indexedColumns.filter(({ col }) => !this.isMobileActionColumn(col));
+    const actionColumns = indexedColumns.filter(
+      ({ col }) => this.isMobileActionColumn(col) && typeof col.render === 'function'
+    );
+
+    const cardContent = (
+      <div className="remote-table-card__content">
+        {displayColumns.map(({ col, colIndex }) => {
           // 获取显示值
-          let value = record[col.dataIndex];
+          let value = col.dataIndex ? record[col.dataIndex] : undefined;
           if (col.render && typeof col.render === 'function') {
             value = col.render(value, record, index);
           }
 
           return (
-            <div key={col.key || col.dataIndex} className="card-row">
+            <div key={this.getMobileColumnKey(col, colIndex)} className="card-row">
               <span className="label">{col.title}:</span>
               <span className="value">{value}</span>
             </div>
@@ -273,21 +509,54 @@ class RemoteTable extends React.Component<RemoteTableProp, RemoteTableState> {
         })}
 
         {/* 操作按钮 */}
-        {columns.find((col: any) => !col.dataIndex || col.dataIndex === 'action') && (
-          <div className="card-actions">
-            {columns.map((col: any) => {
-              if (!col.dataIndex || col.dataIndex === 'action') {
-                if (col.render && typeof col.render === 'function') {
-                  return (
-                    <div key={col.key || 'action'} className="action-wrapper">
-                      {col.render(null, record, index)}
-                    </div>
-                  );
-                }
-              }
-              return null;
-            })}
+        {actionColumns.length > 0 && (
+          <div className="card-actions" onClick={(e) => e.stopPropagation()}>
+            {actionColumns.map(({ col, colIndex }) => (
+              <div key={this.getMobileColumnKey(col, colIndex)} className="action-wrapper">
+                {col.render(null, record, index)}
+              </div>
+            ))}
           </div>
+        )}
+      </div>
+    );
+
+    return (
+      <Card
+        key={rowKey}
+        size="small"
+        className={cardClassName}
+        onClick={isSelectable ? (e) => this.handleMobileCardClick(record, e) : undefined}
+      >
+        {isSelectable ? (
+          <div className="remote-table-card__selectable-body">
+            <div
+              className="remote-table-card__selector"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {isRadio ? (
+                <Radio
+                  name={checkboxProps?.name}
+                  title={checkboxProps?.title}
+                  className={checkboxProps?.className}
+                  style={checkboxProps?.style}
+                  checked={isSelected}
+                  disabled={isDisabled}
+                  onChange={(e) => this.handleMobileSelectRecord(record, e.nativeEvent)}
+                />
+              ) : (
+                <Checkbox
+                  {...checkboxProps}
+                  checked={isSelected}
+                  disabled={isDisabled}
+                  onChange={(e) => this.handleMobileSelectRecord(record, e.nativeEvent)}
+                />
+              )}
+            </div>
+            {cardContent}
+          </div>
+        ) : (
+          cardContent
         )}
       </Card>
     );
@@ -343,6 +612,10 @@ class RemoteTable extends React.Component<RemoteTableProp, RemoteTableState> {
       placement: ['bottomEnd'],
     };
 
+    const records: any[] = pageData.data || [];
+    const selectedRowKeys = this.getSelectedRowKeys();
+    const selectedKeySet = new Set(selectedRowKeys);
+
     return (
       <div ref={this.ref} className='remote_table_box'>
         <Grid onChange={this.handleGridChange} />
@@ -358,35 +631,38 @@ class RemoteTable extends React.Component<RemoteTableProp, RemoteTableState> {
 
         {/* 移动端:卡片列表 */}
         {isMobile ? (
-          <div className="remote-table-mobile">
-            {(pageData.data || []).length > 0 ?
-              (pageData.data || []).map((record: any, index: number) =>
-                this.renderMobileCard(record, index)
-              ) :
-              this.renderMobileEmpty()}
-            {/* 移动端分页 */}
-            {pagination.total > 0 && (
-              <div className="mobile-pagination">
-                <div className="pagination-info">
-                  共 {pagination.total} 条
+          <Spin spinning={!notShowLoading && Boolean(loading)}>
+            <div className="remote-table-mobile">
+              {this.renderMobileSelectionBar(records, selectedRowKeys)}
+              {records.length > 0 ?
+                records.map((record: any, index: number) =>
+                  this.renderMobileCard(record, index, selectedKeySet)
+                ) :
+                this.renderMobileEmpty()}
+              {/* 移动端分页 */}
+              {pagination.total > 0 && (
+                <div className="mobile-pagination">
+                  <div className="pagination-info">
+                    共 {pagination.total} 条
+                  </div>
+                  <Pagination
+                    {...paginationConfig}
+                    simple
+                    showSizeChanger={false}
+                    itemRender={(_page, type, originalElement) => {
+                      if (type === 'prev') {
+                        return <a className="ant-pagination-item-link">上一页</a>;
+                      }
+                      if (type === 'next') {
+                        return <a className="ant-pagination-item-link">下一页</a>;
+                      }
+                      return originalElement;
+                    }}
+                  />
                 </div>
-                <Pagination
-                  {...paginationConfig}
-                  simple
-                  showSizeChanger={false}
-                  itemRender={(_page, type, originalElement) => {
-                    if (type === 'prev') {
-                      return <a className="ant-pagination-item-link">上一页</a>;
-                    }
-                    if (type === 'next') {
-                      return <a className="ant-pagination-item-link">下一页</a>;
-                    }
-                    return originalElement;
-                  }}
-                />
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          </Spin>
         ) : (
           /* 桌面端:表格 */
           <Table

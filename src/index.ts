@@ -35,7 +35,8 @@ export {
     getRoutePermission,
     getFeaturePointPermission,
     hasFeaturePointPermission,
-    hasRoutePermission
+    hasRoutePermission,
+    hasAuthPermission
 } from './ConfigProvider';
 export { default as DrawerRemoteTableSelect } from './DrawerRemoteTableSelect';
 export { default as ModalAvatar } from './ModalAvatar';
@@ -59,7 +60,7 @@ export type { RemoteModalSelectProp } from './RemoteModalSelect';
 export type { IconSelectProps } from './IconSelect';
 export type { IconShowProps } from './IconSelect/IconShow';
 export type { AdminLayoutProp, MenuDef, HeaderUserMenuItem } from './AdminLayout';
-export type { EzAntdConfig, RoutePermissionMap, FeaturePointPermissionMap } from './ConfigProvider';
+export type { EzAntdConfig, RoutePermissionMap, FeaturePointPermissionMap, AuthPermissionOptions } from './ConfigProvider';
 export type { ActionConfig, ActionType, TableActionsProps } from './TableActions';
 export type { AuthProps } from './Auth';
 export type { FeaturePointProps } from './FeaturePoint';
