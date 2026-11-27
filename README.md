@@ -302,7 +302,9 @@ import { RemoteTable, RemoteSelect, AdminLayout } from 'ez-react-antd';
 
 **Props:**
 - `modelName` - Redux 模块名称（必需）
-- `moreItem` - 更多搜索条件（展开后显示）
+- `moreItem` - **即将废弃（`@deprecated`）**：更多搜索条件；请直接将所有 `SearchBar.Item` 按优先级写在 `children` 中，组件会根据容器宽度自动折叠到筛选浮层或移动端抽屉
+- `addMenuIcon` - 自定义新增按钮图标（默认 `<PlusOutlined />`）
+- `showAddMenuIcon` - 是否展示新增按钮图标（默认 `true`）
 - `disabled` - 禁用所有按钮
 - `paramName` - 查询参数字段名（默认: 'queryParam'）
 - `dataStore` - 数据存储字段名（默认: 'pageData'）

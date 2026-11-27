@@ -2,6 +2,7 @@ import React from 'react';
 import { Select } from 'antd';
 import compare from '../utils/compare';
 import { ConfigContext, EzAntdConfig } from '../ConfigProvider';
+import { SearchOptionReporter } from '../SearchBar/SearchBarContext';
 
 /**
  * 远程下拉选择组件属性接口
@@ -247,21 +248,24 @@ class RemoteSelect extends React.Component<RemoteSelectProp, RemoteSelectState> 
       value = value[this.props.valueKey!];
     }
     return (
-      <Select
-        allowClear={this.props.allowClear}
-        style={this.props.style}
-        options={this.state.options}
-        loading={this.state.loading}
-        showSearch={this.props.showSearch}
-        onSearch={this.props.onSearch}
-        onChange={this.onChange}
-        optionFilterProp={this.props.optionFilterProp}
-        placeholder={this.props.placeholder}
-        mode={this.props.mode}
-        value={value}
-        defaultValue={defaultValue}
-        disabled={this.props.disabled}
-      />
+      <>
+        <SearchOptionReporter options={this.state.options} />
+        <Select
+          allowClear={this.props.allowClear}
+          style={this.props.style}
+          options={this.state.options}
+          loading={this.state.loading}
+          showSearch={this.props.showSearch}
+          onSearch={this.props.onSearch}
+          onChange={this.onChange}
+          optionFilterProp={this.props.optionFilterProp}
+          placeholder={this.props.placeholder}
+          mode={this.props.mode}
+          value={value}
+          defaultValue={defaultValue}
+          disabled={this.props.disabled}
+        />
+      </>
     );
   }
 }
