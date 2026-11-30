@@ -1,0 +1,19 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "paths": {
+      "ez-react-antd": ["../src/index.ts"]
+    }
+  },
+  "include": [
+    ".",
+    "../src/env.d.ts"
+  ],
+  "exclude": [
+    "dist",
+    "../node_modules"
+  ]
+}

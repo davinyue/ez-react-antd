@@ -19,10 +19,11 @@
   ],
   "scripts": {
     "dev": "vite",
+    "dev:example": "cd example && vite",
     "build": "npm run lint && tsc && vite build",
     "watch": "vite build --watch",
     "link:watch": "npm link && vite build --watch",
-    "lint": "eslint src",
+    "lint": "eslint src example",
     "type-check": "tsc --noEmit",
     "test": "vitest",
     "test:ui": "vitest --ui",

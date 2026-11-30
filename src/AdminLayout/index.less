@@ -15,11 +15,12 @@
     text-transform: uppercase;
     display: inline-block;
     font-weight: 700;
+    letter-spacing: 0.5px;
     white-space: nowrap;
     margin-bottom: 0;
     animation: fadeRightIn___2_LaH .3s cubic-bezier(.645, .045, .355, 1);
     animation-fill-mode: both;
-    background: linear-gradient(to right, #06bed8, #f305a4);
+    background: linear-gradient(90deg, #0f172a 0%, #1d4ed8 100%);
     background-clip: text;
     -webkit-background-clip: text;
     color: transparent;
@@ -238,6 +239,13 @@
     .admin_layout_logo {
       background-color: #001d39;
     }
+
+    .admin_layout_logo_txt {
+      background-image: linear-gradient(90deg, #ffffff 0%, #dbeafe 55%, #7dd3fc 100%);
+      background-clip: text;
+      -webkit-background-clip: text;
+      color: transparent;
+    }
   }
 
   // 移动端样式优化
@@ -284,10 +292,11 @@
         font-size: 15px;
         text-transform: uppercase;
         font-weight: 700;
+        letter-spacing: 0.5px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        background: linear-gradient(to right, #06bed8, #f305a4);
+        background: linear-gradient(90deg, #0f172a 0%, #1d4ed8 100%);
         background-clip: text;
         -webkit-background-clip: text;
         color: transparent;
