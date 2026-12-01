@@ -1,6 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Provider } from 'react-redux';
-import { BrowserRouter, Route, Routes, useNavigate } from 'react-router';
+import { BrowserRouter, Route, Routes, useNavigate, useSearchParams } from 'react-router';
 import { Alert, Button, ConfigProvider as AntdConfigProvider, Tag, message } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import {
@@ -14,6 +14,7 @@ import {
   SafetyCertificateOutlined,
   SelectOutlined,
   SettingOutlined,
+  SwapOutlined,
   TableOutlined,
   UserOutlined,
 } from '@ant-design/icons';
@@ -36,6 +37,8 @@ import { mockRequest, mockResponseIsSuccess, mockUpload } from '../mock/mockRequ
 import { exampleStore } from '../store';
 import OverviewPage from '../pages/OverviewPage';
 import AdminLayoutPage from '../pages/AdminLayoutPage';
+import PortalLayoutPage from '../pages/PortalLayoutPage';
+import PortalPreviewPage from '../pages/PortalPreviewPage';
 import GridPage from '../pages/GridPage';
 import FeedbackPage from '../pages/FeedbackPage';
 import RemoteSelectPage from '../pages/RemoteSelectPage';
@@ -48,6 +51,10 @@ import RoutingPage from '../pages/RoutingPage';
 import HocPage from '../pages/HocPage';
 import './App.less';
 
+type ExampleShellMode = 'admin' | 'portal';
+
+const SHELL_MODE_STORAGE_KEY = 'ezExampleShellMode';
+
 const INITIAL_EZ_CONFIG: EzAntdConfig = {
   request: mockRequest,
   responseIsSuccess: mockResponseIsSuccess,
@@ -56,6 +63,35 @@ const INITIAL_EZ_CONFIG: EzAntdConfig = {
   forbiddenPath: '/hoc/sandbox/403',
   ...createPermissionMatchers(INITIAL_AUTH_STATE),
 };
+
+/**
+ * 解析示例应用初始外壳模式（URL query > sessionStorage > 默认 admin）
+ */
+function resolveInitialShellMode(): ExampleShellMode {
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    const queryShell = params.get('shell');
+    if (queryShell === 'portal' || queryShell === 'admin') {
+      try {
+        window.sessionStorage.setItem(SHELL_MODE_STORAGE_KEY, queryShell);
+      } catch {
+        // 忽略存储受限异常
+      }
+      return queryShell;
+    }
+
+    try {
+      const stored = window.sessionStorage.getItem(SHELL_MODE_STORAGE_KEY);
+      if (stored === 'portal' || stored === 'admin') {
+        return stored;
+      }
+    } catch {
+      // 忽略存储受限异常
+    }
+  }
+
+  return 'admin';
+}
 
 const AdminOnlyDemoPage: React.FC = () => {
   const navigate = useNavigate();
@@ -76,7 +112,15 @@ const AdminOnlyDemoPage: React.FC = () => {
   );
 };
 
-const ExampleShell: React.FC = () => {
+interface ExampleShellProps {
+  isInIframe: boolean;
+  onSwitchToPortalShell?: () => void;
+}
+
+const ExampleShell: React.FC<ExampleShellProps> = ({
+  isInIframe,
+  onSwitchToPortalShell,
+}) => {
   const navigate = useNavigate();
   const { auth, layoutSettings } = useExampleDemo();
   const [messageApi, contextHolder] = message.useMessage();
@@ -102,6 +146,13 @@ const ExampleShell: React.FC = () => {
             parentId: 'layout',
             path: '/layout/admin-layout',
             title: 'AdminLayout 布局',
+            show: true,
+          },
+          {
+            id: 'layout-portal',
+            parentId: 'layout',
+            path: '/layout/portal-layout',
+            title: 'PortalLayout 门户布局',
             show: true,
           },
           {
@@ -224,7 +275,7 @@ const ExampleShell: React.FC = () => {
     if (!layoutSettings.showCustomUserMenu) {
       return undefined;
     }
-    return [
+    const items: HeaderUserMenuItem[] = [
       {
         key: 'profile',
         label: '权限设置中心',
@@ -241,7 +292,15 @@ const ExampleShell: React.FC = () => {
         icon: <AppstoreOutlined />,
       },
     ];
-  }, [layoutSettings.showCustomUserMenu]);
+    if (!isInIframe && onSwitchToPortalShell) {
+      items.push({
+        key: 'switch-portal-shell',
+        label: '切换为 PortalLayout 导航壳',
+        icon: <SwapOutlined />,
+      });
+    }
+    return items;
+  }, [isInIframe, layoutSettings.showCustomUserMenu, onSwitchToPortalShell]);
 
   const headerExtra = layoutSettings.showHeaderExtra ? (
     <div className="example-app__header-extra">
@@ -249,6 +308,17 @@ const ExampleShell: React.FC = () => {
       <Tag color={auth.isAuthenticated ? 'success' : 'error'}>
         {auth.isAuthenticated ? `角色：${auth.roles.join(' / ') || '无'}` : '未登录'}
       </Tag>
+      {!isInIframe && onSwitchToPortalShell && (
+        <Button
+          size="small"
+          type="primary"
+          ghost
+          icon={<SwapOutlined />}
+          onClick={onSwitchToPortalShell}
+        >
+          切换 PortalLayout 外壳
+        </Button>
+      )}
     </div>
   ) : undefined;
 
@@ -271,6 +341,8 @@ const ExampleShell: React.FC = () => {
             navigate('/layout/admin-layout');
           } else if (key === 'overview') {
             navigate('/');
+          } else if (key === 'switch-portal-shell') {
+            onSwitchToPortalShell?.();
           }
         }}
         onLogout={() => {
@@ -281,6 +353,14 @@ const ExampleShell: React.FC = () => {
           <Routes>
             <Route path="/" element={<OverviewPage />} />
             <Route path="/layout/admin-layout" element={<AdminLayoutPage />} />
+            <Route
+              path="/layout/portal-layout"
+              element={
+                <PortalLayoutPage
+                  onSwitchToPortalShell={!isInIframe ? onSwitchToPortalShell : undefined}
+                />
+              }
+            />
             <Route path="/layout/grid" element={<GridPage />} />
             <Route path="/feedback" element={<FeedbackPage />} />
             <Route path="/form/remote-select" element={<RemoteSelectPage />} />
@@ -301,6 +381,63 @@ const ExampleShell: React.FC = () => {
   );
 };
 
+const AppRouter: React.FC = () => {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [shellMode, setShellMode] = useState<ExampleShellMode>(() => resolveInitialShellMode());
+  const isInIframe = typeof window !== 'undefined' && window.parent !== window;
+
+  const queryShellParam = searchParams.get('shell');
+  const queryShell: ExampleShellMode | null =
+    queryShellParam === 'portal' || queryShellParam === 'admin' ? queryShellParam : null;
+  const effectiveShellMode: ExampleShellMode = queryShell ?? shellMode;
+
+  useEffect(() => {
+    if (queryShell) {
+      try {
+        window.sessionStorage.setItem(SHELL_MODE_STORAGE_KEY, queryShell);
+      } catch {
+        // 忽略存储受限异常
+      }
+    }
+  }, [queryShell]);
+
+  const switchShell = useCallback(
+    (nextShell: ExampleShellMode) => {
+      try {
+        window.sessionStorage.setItem(SHELL_MODE_STORAGE_KEY, nextShell);
+      } catch {
+        // 忽略存储受限异常
+      }
+      setShellMode(nextShell);
+      navigate('/', { replace: true });
+    },
+    [navigate]
+  );
+
+  return (
+    <Routes>
+      <Route path="/portal-preview" element={<PortalPreviewPage mode="preview" />} />
+      <Route
+        path="/*"
+        element={
+          !isInIframe && effectiveShellMode === 'portal' ? (
+            <PortalPreviewPage
+              mode="shell"
+              onSwitchToAdminShell={() => switchShell('admin')}
+            />
+          ) : (
+            <ExampleShell
+              isInIframe={isInIframe}
+              onSwitchToPortalShell={!isInIframe ? () => switchShell('portal') : undefined}
+            />
+          )
+        }
+      />
+    </Routes>
+  );
+};
+
 /**
  * 示例应用根组件
  */
@@ -311,7 +448,7 @@ const App: React.FC = () => {
         <ConfigProvider value={INITIAL_EZ_CONFIG}>
           <ExampleDemoProvider>
             <BrowserRouter>
-              <ExampleShell />
+              <AppRouter />
             </BrowserRouter>
           </ExampleDemoProvider>
         </ConfigProvider>

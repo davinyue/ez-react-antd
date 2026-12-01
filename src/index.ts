@@ -17,6 +17,19 @@ export { default as ErrorNotification } from './ErrorNotification';
 export { default as IconSelect } from './IconSelect';
 export { default as IconShow } from './IconSelect/IconShow';
 export { default as AdminLayout } from './AdminLayout';
+export {
+    default as PortalLayout,
+    PORTAL_LAYOUT_CONSTANTS,
+    PORTAL_THEME,
+    PortalHeaderMenu,
+    PortalSiderMenu,
+    PortalTopTabBar,
+    PortalIframeContainer,
+    PortalTabActionFloat,
+    buildMenuIndex,
+    buildMenuPath,
+    normalizeMenuPathToCurrentOrigin,
+} from './PortalLayout';
 export { default as ErrorPage } from './ErrorPage';
 export { default as NoFoundPage } from './NoFoundPage';
 export { default as NotAuthorizedPage } from './NotAuthorizedPage';
@@ -60,6 +73,32 @@ export type { RemoteModalSelectProp } from './RemoteModalSelect';
 export type { IconSelectProps } from './IconSelect';
 export type { IconShowProps } from './IconSelect/IconShow';
 export type { AdminLayoutProp, MenuDef, HeaderUserMenuItem } from './AdminLayout';
+export type {
+    PortalTheme,
+    PortalMenuOpenType,
+    PortalMenuType,
+    PortalMenuItem,
+    PortalTabItem,
+    PortalUserInfo,
+    PortalHeaderUserMenuItem,
+    PortalHeaderMenuProps,
+    PortalHomeTabConfig,
+    PortalOpenTabOptions,
+    PortalHomeRenderContext,
+    PortalTabRenderHelpers,
+    PortalTabActionItem,
+    PortalMenuPermissionChecker,
+    PortalPersistedTab,
+    PortalPersistedTabsState,
+    PortalRestorableTab,
+    PortalLayoutRef,
+    PortalLayoutProps,
+    PortalSiderMenuProps,
+    PortalTopTabBarProps,
+    PortalIframeContainerProps,
+    PortalTabActionFloatProps,
+    PortalMenuIndex,
+} from './PortalLayout';
 export type { EzAntdConfig, RoutePermissionMap, FeaturePointPermissionMap, AuthPermissionOptions } from './ConfigProvider';
 export type { ActionConfig, ActionType, TableActionsProps } from './TableActions';
 export type { AuthProps } from './Auth';

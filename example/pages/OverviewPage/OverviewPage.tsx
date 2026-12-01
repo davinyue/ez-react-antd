@@ -41,6 +41,14 @@ const CATALOG_ITEMS: CatalogItem[] = [
     exports: ['AdminLayout'],
   },
   {
+    title: 'PortalLayout 门户布局',
+    path: '/layout/portal-layout',
+    category: '布局与响应式',
+    icon: <LayoutOutlined />,
+    description: '多系统聚合门户外壳：业务系统切换、多页签保活、Iframe 容错加载、悬浮页签操作、受控主题与命令式 Ref API。',
+    exports: ['PortalLayout', 'PortalTopTabBar', 'PortalIframeContainer', 'PortalTabActionFloat'],
+  },
+  {
     title: 'Grid 与 useResponsive',
     path: '/layout/grid',
     category: '布局与响应式',

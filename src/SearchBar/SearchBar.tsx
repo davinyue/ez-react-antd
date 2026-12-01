@@ -44,6 +44,7 @@ import {
   RegisteredSearchItem,
   SearchBarContext,
   SearchBarContextValue,
+  SearchItemControlKind,
   SearchItemLabelContext,
   SearchItemZone,
   SearchOptionItem,
@@ -56,10 +57,16 @@ const NARROW_BREAKPOINT = 600;
 const COMPACT_ACTION_BREAKPOINT = 420;
 /** 桌面端更多筛选浮层面板宽度（px） */
 const POPOVER_PANEL_WIDTH = 300;
-/** 桌面端内联项预算中为 [筛选] 按钮预留的宽度（px） */
-const FILTER_BUTTON_RESERVE = 84;
-/** 桌面端强制至少保留 1 个内联项的最小可用左侧预算（px） */
-const MIN_INLINE_ONE_BUDGET = 180;
+/** 桌面端内联项预算中为 [筛选] 按钮及左侧间距预留的宽度（px，含计数徽标） */
+const FILTER_BUTTON_RESERVE = 104;
+/** 桌面端各控件类型内联 Pill 的最小宽度映射（px，与 SearchBar.less 保持一致） */
+const INLINE_PILL_MIN_WIDTH: Record<SearchItemControlKind, number> = {
+  input: 148,
+  select: 148,
+  date: 168,
+  range: 220,
+  other: 148,
+};
 
 /**
  * SearchBar.Item 组件的属性接口
@@ -871,8 +878,13 @@ export class SearchBar extends React.Component<SearchBarProps, SearchBarState> {
           break;
         }
       }
-      if (inlineCount === 0 && leftBudget >= MIN_INLINE_ONE_BUDGET) {
-        inlineCount = 1;
+      if (inlineCount === 0) {
+        const firstMinWidth = INLINE_PILL_MIN_WIDTH[regularItems[0].controlKind];
+        const needsFilterBtn = regularItems.length > 1 || hasMoreItems;
+        const minRequired = firstMinWidth + (needsFilterBtn ? FILTER_BUTTON_RESERVE : 0);
+        if (leftBudget >= minRequired) {
+          inlineCount = 1;
+        }
       }
     }
 

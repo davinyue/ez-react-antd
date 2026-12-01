@@ -4,7 +4,7 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { createStore, UnknownAction } from 'redux';
-import { Input, Select } from 'antd';
+import { DatePicker, Input, Select } from 'antd';
 import SearchBar from './SearchBar';
 import RemoteSelect from '../RemoteSelect';
 import { ConfigContext } from '../ConfigProvider';
@@ -1158,6 +1158,188 @@ describe('SearchBar', () => {
         expect(narrowAddBtn).not.toHaveClass('ez-search-bar__btn-icon-only');
         expect(narrowAddBtn).toHaveTextContent('新增权限');
         expect(narrowAddBtn.querySelector('[aria-label="plus"]')).not.toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('Desktop narrow boundary (min-width fallback & filter button reserve)', () => {
+    it('moves all items to Popover when desktop leftBudget cannot fit first item min-width plus filter button', async () => {
+      const { container } = renderSearchBar(
+        <SearchBar
+          modelName='user'
+          showAddMenu
+          addMenuName='批量新增配置'
+          showDeleteMenu
+          deleteMenuName='批量删除配置'
+        >
+          <SearchBar.Item label='用户名' name='username'>
+            <Input />
+          </SearchBar.Item>
+          <SearchBar.Item label='角色编码' name='roleCode'>
+            <Input />
+          </SearchBar.Item>
+        </SearchBar>,
+        { width: 600, modelName: 'user' }
+      );
+
+      const inlineHost = container.querySelector('.ez-search-bar__inline-host') as HTMLElement;
+      const popoverBody = document.body.querySelector('.ez-filter-popover__body') as HTMLElement;
+
+      await waitFor(() => {
+        expect(inlineHost.querySelectorAll('.ez-search-bar__pill')).toHaveLength(0);
+        expect(within(popoverBody).getByText('用户名')).toBeInTheDocument();
+        expect(within(popoverBody).getByText('角色编码')).toBeInTheDocument();
+      });
+
+      expect(container.querySelector('.ez-search-bar__filter-btn')).toBeInTheDocument();
+    });
+
+    it('keeps 1 inline item once desktop leftBudget meets first item min-width plus filter button reserve', async () => {
+      const { container } = renderSearchBar(
+        <SearchBar
+          modelName='user'
+          showAddMenu
+          addMenuName='批量新增配置'
+          showDeleteMenu
+          deleteMenuName='批量删除配置'
+        >
+          <SearchBar.Item label='用户名' name='username'>
+            <Input />
+          </SearchBar.Item>
+          <SearchBar.Item label='角色编码' name='roleCode'>
+            <Input />
+          </SearchBar.Item>
+        </SearchBar>,
+        { width: 640, modelName: 'user' }
+      );
+
+      const inlineHost = container.querySelector('.ez-search-bar__inline-host') as HTMLElement;
+      const popoverBody = document.body.querySelector('.ez-filter-popover__body') as HTMLElement;
+
+      await waitFor(() => {
+        expect(inlineHost.querySelectorAll('.ez-search-bar__pill')).toHaveLength(1);
+        expect(within(popoverBody).getByText('角色编码')).toBeInTheDocument();
+      });
+
+      expect(container.querySelector('.ez-search-bar__filter-btn')).toBeInTheDocument();
+    });
+
+    it('uses RangePicker min-width (220px) for single-item fallback calculation', async () => {
+      const tightRender = renderSearchBar(
+        <SearchBar
+          modelName='user'
+          showAddMenu
+          addMenuName='新增权限'
+          showDeleteMenu
+          deleteMenuName='删除'
+        >
+          <SearchBar.Item label='创建时间' name='createdRange'>
+            <DatePicker.RangePicker />
+          </SearchBar.Item>
+          <SearchBar.Item label='用户名' name='username'>
+            <Input />
+          </SearchBar.Item>
+        </SearchBar>,
+        { width: 600, modelName: 'user' }
+      );
+
+      const tightInlineHost = tightRender.container.querySelector(
+        '.ez-search-bar__inline-host'
+      ) as HTMLElement;
+      const tightPopoverBody = document.body.querySelector(
+        '.ez-filter-popover__body'
+      ) as HTMLElement;
+
+      await waitFor(() => {
+        expect(tightInlineHost.querySelectorAll('.ez-search-bar__pill')).toHaveLength(0);
+        expect(within(tightPopoverBody).getByText('创建时间')).toBeInTheDocument();
+        expect(within(tightPopoverBody).getByText('用户名')).toBeInTheDocument();
+      });
+
+      tightRender.unmount();
+
+      const fitRender = renderSearchBar(
+        <SearchBar
+          modelName='user'
+          showAddMenu
+          addMenuName='新增权限'
+          showDeleteMenu
+          deleteMenuName='删除'
+        >
+          <SearchBar.Item label='创建时间' name='createdRange'>
+            <DatePicker.RangePicker />
+          </SearchBar.Item>
+          <SearchBar.Item label='用户名' name='username'>
+            <Input />
+          </SearchBar.Item>
+        </SearchBar>,
+        { width: 630, modelName: 'user' }
+      );
+
+      const fitInlineHost = fitRender.container.querySelector(
+        '.ez-search-bar__inline-host'
+      ) as HTMLElement;
+      const fitPopoverBody = document.body.querySelector(
+        '.ez-filter-popover__body'
+      ) as HTMLElement;
+
+      await waitFor(() => {
+        expect(fitInlineHost.querySelectorAll('.ez-search-bar__pill')).toHaveLength(1);
+        expect(within(fitPopoverBody).getByText('用户名')).toBeInTheDocument();
+      });
+    });
+
+    it('omits filter button reserve when only 1 regular item exists without moreItem', async () => {
+      const fitSingleRender = renderSearchBar(
+        <SearchBar
+          modelName='user'
+          showAddMenu
+          addMenuName='批量新增配置'
+          showDeleteMenu
+          deleteMenuName='批量删除配置'
+        >
+          <SearchBar.Item label='创建时间' name='createdRange'>
+            <DatePicker.RangePicker />
+          </SearchBar.Item>
+        </SearchBar>,
+        { width: 620, modelName: 'user' }
+      );
+
+      const fitInlineHost = fitSingleRender.container.querySelector(
+        '.ez-search-bar__inline-host'
+      ) as HTMLElement;
+
+      await waitFor(() => {
+        expect(fitInlineHost.querySelectorAll('.ez-search-bar__pill')).toHaveLength(1);
+      });
+      expect(fitSingleRender.container.querySelector('.ez-search-bar__filter-btn')).not.toBeInTheDocument();
+
+      fitSingleRender.unmount();
+
+      const overflowSingleRender = renderSearchBar(
+        <SearchBar
+          modelName='user'
+          showAddMenu
+          addMenuName='批量导出并新增'
+          showDeleteMenu
+          deleteMenuName='批量删除配置'
+        >
+          <SearchBar.Item label='创建时间' name='createdRange'>
+            <DatePicker.RangePicker />
+          </SearchBar.Item>
+        </SearchBar>,
+        { width: 600, modelName: 'user' }
+      );
+
+      const overflowInlineHost = overflowSingleRender.container.querySelector(
+        '.ez-search-bar__inline-host'
+      ) as HTMLElement;
+
+      await waitFor(() => {
+        expect(overflowInlineHost.querySelectorAll('.ez-search-bar__pill')).toHaveLength(0);
+        expect(
+          overflowSingleRender.container.querySelector('.ez-search-bar__filter-btn')
+        ).toBeInTheDocument();
       });
     });
   });
