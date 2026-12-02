@@ -32,6 +32,7 @@ import {
 import { Dispatch } from 'redux';
 import { PayloadAction } from '../types';
 import compare from '../utils/compare';
+import { joinClassNames } from '../theme';
 import FeaturePoint from '../FeaturePoint';
 import ActiveFilterBar, { ActiveFilterChip } from './ActiveFilterBar';
 import FilterPopoverPanel from './FilterPopoverPanel';
@@ -49,7 +50,7 @@ import {
   SearchItemZone,
   SearchOptionItem,
 } from './SearchBarContext';
-import './SearchBar.less';
+import { useSearchBarStyle } from './SearchBar.styles';
 
 /** 桌面端与窄屏/移动端布局切换容器宽度阈值（px） */
 const NARROW_BREAKPOINT = 600;
@@ -59,7 +60,7 @@ const COMPACT_ACTION_BREAKPOINT = 420;
 const POPOVER_PANEL_WIDTH = 300;
 /** 桌面端内联项预算中为 [筛选] 按钮及左侧间距预留的宽度（px，含计数徽标） */
 const FILTER_BUTTON_RESERVE = 104;
-/** 桌面端各控件类型内联 Pill 的最小宽度映射（px，与 SearchBar.less 保持一致） */
+/** 桌面端各控件类型内联 Pill 的最小宽度映射（px，与 SearchBar.styles.ts 保持一致） */
 const INLINE_PILL_MIN_WIDTH: Record<SearchItemControlKind, number> = {
   input: 148,
   select: 148,
@@ -361,6 +362,16 @@ export interface SearchBarProps {
   queryMethod?: string;
 }
 
+/**
+ * SearchBar 类组件内部扩展属性接口（供外层样式包装组件注入主题上下文）
+ */
+interface SearchBarInternalProps extends SearchBarProps {
+  /** 样式作用域类名，由外层样式包装组件自动注入 */
+  styleHashId?: string;
+  /** Ant Design 类名前缀，由外层样式包装组件自动注入 */
+  antPrefixCls?: string;
+}
+
 /** SearchBar 内部布局计算结果 */
 interface SearchBarLayout {
   /** 是否处于窄屏/移动端模式 */
@@ -417,13 +428,13 @@ interface SearchBarState {
  * - 新增/删除操作按钮与权限控制
  * - 与 Redux 的自动状态同步
  */
-export class SearchBar extends React.Component<SearchBarProps, SearchBarState> {
+export class SearchBar extends React.Component<SearchBarInternalProps, SearchBarState> {
   /** 表单实例引用,用于获取/设置表单值 */
   formRef: React.RefObject<FormInstance | null>;
   /** 静态属性:搜索项子组件 */
   static Item: typeof SearchBarItem = SearchBarItem;
   /** 默认属性值 */
-  static defaultProps: SearchBarProps = {
+  static defaultProps: SearchBarInternalProps = {
     disabled: false,
     paramName: 'queryParam',
     dataStore: 'pageData',
@@ -443,7 +454,7 @@ export class SearchBar extends React.Component<SearchBarProps, SearchBarState> {
   private drawerPanelNode: HTMLDivElement | null = null;
   private resizeObserver: ResizeObserver | null = null;
 
-  constructor(props: SearchBarProps) {
+  constructor(props: SearchBarInternalProps) {
     super(props);
     this.handleSearch = this.handleSearch.bind(this);
     this.resetForm = this.resetForm.bind(this);
@@ -703,9 +714,9 @@ export class SearchBar extends React.Component<SearchBarProps, SearchBarState> {
     if (
       this.popoverPanelNode?.contains(target) ||
       this.filterBtnRef.current?.contains(target) ||
-      target.closest('.ant-select-dropdown') ||
-      target.closest('.ant-picker-dropdown') ||
-      target.closest('.ant-cascader-dropdown')
+      target.closest(`.${this.props.antPrefixCls || 'ant'}-select-dropdown`) ||
+      target.closest(`.${this.props.antPrefixCls || 'ant'}-picker-dropdown`) ||
+      target.closest(`.${this.props.antPrefixCls || 'ant'}-cascader-dropdown`)
     ) {
       return;
     }
@@ -726,8 +737,9 @@ export class SearchBar extends React.Component<SearchBarProps, SearchBarState> {
       return;
     }
     if (typeof document !== 'undefined') {
+      const prefixCls = this.props.antPrefixCls || 'ant';
       const openDropdown = document.querySelector(
-        '.ant-select-dropdown:not(.ant-select-dropdown-hidden), .ant-picker-dropdown:not(.ant-picker-dropdown-hidden), .ant-cascader-dropdown:not(.ant-cascader-dropdown-hidden)'
+        `.${prefixCls}-select-dropdown:not(.${prefixCls}-select-dropdown-hidden), .${prefixCls}-picker-dropdown:not(.${prefixCls}-picker-dropdown-hidden), .${prefixCls}-cascader-dropdown:not(.${prefixCls}-cascader-dropdown-hidden)`
       );
       if (openDropdown) {
         return;
@@ -1389,7 +1401,10 @@ export class SearchBar extends React.Component<SearchBarProps, SearchBarState> {
           onFinish={this.handleSearch}
           onValuesChange={this.handleFormValuesChange}
         >
-          <div ref={this.rootRef} className='table_search_bar'>
+          <div
+            ref={this.rootRef}
+            className={joinClassNames('table_search_bar', this.props.styleHashId)}
+          >
             <div className={`ez-search-bar__main-row${isNarrow ? ' ez-search-bar__main-row--narrow' : ''}`}>
               <div className='ez-search-bar__left'>
                 <div
@@ -1532,6 +1547,27 @@ function stateMapProps(state: any, props: SearchBarProps) {
   };
 }
 
+/**
+ * SearchBar 样式包装壳，注入动态主题作用域 hashId 与 Ant Design 前缀
+ *
+ * @param props SearchBar 组件属性
+ * @returns 注入样式上下文后的 SearchBar 组件
+ */
+function SearchBarWithStyle(props: SearchBarProps) {
+  const { hashId, antPrefixCls } = useSearchBarStyle();
+  return (
+    <SearchBar
+      {...props}
+      styleHashId={hashId}
+      antPrefixCls={antPrefixCls}
+    />
+  );
+}
+
 /** 使用 Redux connect 高阶组件包装后的 SearchBar */
-const NewSearchBar = connect(stateMapProps)(SearchBar);
+const ConnectedSearchBar = connect(stateMapProps)(SearchBarWithStyle);
+const NewSearchBar = Object.assign(ConnectedSearchBar, {
+  /** 静态属性:搜索项子组件 */
+  Item: SearchBarItem,
+});
 export default NewSearchBar;

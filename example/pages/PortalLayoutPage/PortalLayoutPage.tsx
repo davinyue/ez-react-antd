@@ -56,7 +56,7 @@ const PortalLayoutPage: React.FC<PortalLayoutPageProps> = ({ onSwitchToPortalShe
     <div className="portal-layout-page">
       <PageHeader
         title="PortalLayout 门户布局"
-        subtitle="PortalLayout 面向多业务系统聚合门户场景（支持业务系统切换、多页签保活、iframe 子应用容器与悬浮页签操作）；AdminLayout 则面向单应用后台壳层，并在处于 iframe 内时自动隐藏外层导航。可直接在当前示例中心一键切换为 PortalLayout 主导航壳。"
+        subtitle="PortalLayout 面向多业务系统聚合门户场景（支持业务系统切换、多页签保活、iframe 子应用容器与悬浮页签操作）；AppLayout 则面向单应用壳层，并在处于 iframe 内时自动隐藏外层导航。可直接在当前示例中心一键切换为 PortalLayout 主导航壳。"
         components={[
           'PortalLayout',
           'PortalSiderMenu',
@@ -95,14 +95,14 @@ const PortalLayoutPage: React.FC<PortalLayoutPageProps> = ({ onSwitchToPortalShe
           type="success"
           showIcon
           title="当前页面正运行在 PortalLayout 的 iframe 页签中"
-          description="外层 PortalLayout 正在通过同源 iframe 加载本页面，内部 AdminLayout 已自动隐藏外层导航壳。下方沙箱预览已默认收起，避免多层门户嵌套带来视觉干扰；如需调试多端视口，可按需展开。"
+          description="外层 PortalLayout 正在通过同源 iframe 加载本页面，内部 AppLayout 已自动隐藏外层导航壳。下方沙箱预览已默认收起，避免多层门户嵌套带来视觉干扰；如需调试多端视口，可按需展开。"
         />
       ) : (
         <Alert
           type="info"
           showIcon
           title="支持全量 PortalLayout 导航壳模式"
-          description="当前示例中心默认使用 AdminLayout 导航壳；点击上方或右上角「切换当前示例中心为 PortalLayout 外壳」（或访问 /?shell=portal），即可直接使用 PortalLayout 管理全部组件演示页签。"
+          description="当前示例中心默认使用 AppLayout 导航壳；点击上方或右上角「切换当前示例中心为 PortalLayout 外壳」（或访问 /?shell=portal），即可直接使用 PortalLayout 管理全部组件演示页签。"
         />
       )}
 
@@ -187,9 +187,9 @@ const PortalLayoutPage: React.FC<PortalLayoutPageProps> = ({ onSwitchToPortalShe
             保活已打开页签，支持拖拽排序、<Tag>closable: false</Tag> 固定页签与{' '}
             <Tag>persistTabs</Tag> 本地持久化恢复。
           </Descriptions.Item>
-          <Descriptions.Item label="AdminLayout iframe 自动去壳">
+          <Descriptions.Item label="AppLayout iframe 自动去壳">
             使用 <Tag>openType: &apos;iframe&apos;</Tag> 加载同源业务页面时，内部{' '}
-            <Tag>AdminLayout</Tag> 自动检测 iframe 环境并隐藏外层壳层，避免出现双层导航栏；配合{' '}
+            <Tag>AppLayout</Tag> 自动检测 iframe 环境并隐藏外层壳层，避免出现双层导航栏；配合{' '}
             <Tag>PortalIframeContainer</Tag> 提供加载态、超时重试与时间戳防缓存。
           </Descriptions.Item>
           <Descriptions.Item label="自定义首页与本地页签">

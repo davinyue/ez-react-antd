@@ -4,8 +4,8 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { createStore, UnknownAction } from 'redux';
-import { DatePicker, Input, Select } from 'antd';
-import SearchBar from './SearchBar';
+import { ConfigProvider as AntdConfigProvider, DatePicker, Input, Select, theme as antdTheme } from 'antd';
+import SearchBar, { SearchBar as SearchBarClass } from './SearchBar';
 import RemoteSelect from '../RemoteSelect';
 import { ConfigContext } from '../ConfigProvider';
 
@@ -1341,6 +1341,148 @@ describe('SearchBar', () => {
           overflowSingleRender.container.querySelector('.ez-search-bar__filter-btn')
         ).toBeInTheDocument();
       });
+    });
+  });
+
+  describe('CSS-in-JS theme & dynamic prefixCls support', () => {
+    it('attaches hashId to SearchBar, ActiveFilterBar, FilterPopoverPanel, and MobileFilterDrawer and reflects theme tokens', async () => {
+      const { container } = renderSearchBar(
+        <AntdConfigProvider
+          theme={{
+            algorithm: antdTheme.darkAlgorithm,
+            token: {
+              colorPrimary: '#722ed1',
+            },
+          }}
+        >
+          <SearchBar modelName='user' showAddMenu>
+            <SearchBar.Item label='用户名' name='username'>
+              <Input />
+            </SearchBar.Item>
+            <SearchBar.Item label='角色' name='role'>
+              <Input />
+            </SearchBar.Item>
+            <SearchBar.Item label='状态' name='status'>
+              <Select options={[{ label: '启用', value: '1' }]} />
+            </SearchBar.Item>
+          </SearchBar>
+        </AntdConfigProvider>,
+        { width: 720, modelName: 'user', initialQueryParam: { status: '1' } }
+      );
+
+      const rootEl = container.querySelector('.table_search_bar') as HTMLElement;
+      const rootHash = rootEl.className.match(/\bez-css-[a-z0-9]+\b/)?.[0] ?? '';
+      expect(rootHash).not.toBe('');
+
+      const popoverDialog = document.body.querySelector('.ez-filter-popover') as HTMLElement;
+      const popoverHash = popoverDialog.className.match(/\bez-css-[a-z0-9]+\b/)?.[0] ?? '';
+      expect(popoverHash).not.toBe('');
+      const popoverBody = popoverDialog.querySelector('.ez-filter-popover__body') as HTMLElement;
+
+      const drawer = document.body.querySelector('.ez-mobile-filter-drawer') as HTMLElement;
+      const drawerHash = drawer.className.match(/\bez-css-[a-z0-9]+\b/)?.[0] ?? '';
+      expect(drawerHash).not.toBe('');
+      const drawerSheet = drawer.querySelector('.ez-mobile-filter-drawer__sheet') as HTMLElement;
+
+      let activeBar!: HTMLElement;
+      await waitFor(() => {
+        activeBar = container.querySelector('.ez-active-filter-bar') as HTMLElement;
+        expect(activeBar).toBeInTheDocument();
+        expect(activeBar.className).toMatch(/\bez-css-[a-z0-9]+\b/);
+      });
+      const activeBarHash = activeBar.className.match(/\bez-css-[a-z0-9]+\b/)?.[0] ?? '';
+      const activeBarChip = activeBar.querySelector('.ez-active-filter-bar__chip') as HTMLElement;
+
+      const styleTexts = Array.from(document.head.querySelectorAll('style')).map(
+        styleEl => styleEl.textContent || ''
+      );
+      const getCssByHash = (hash: string) =>
+        styleTexts.filter(text => text.includes(hash)).join('\n');
+
+      const rootCss = getCssByHash(rootHash);
+      // darkAlgorithm + colorPrimary: '#722ed1' 衍生暗黑主色为 #642ab5
+      expect(rootCss).toMatch(/#642ab5/i);
+      expect(rootCss).toMatch(/@keyframes\s+[^{]*ezSearchBarGradient/);
+
+      const activeBarCss = getCssByHash(activeBarHash);
+      expect(activeBarCss).toContain(
+        `:where(.${activeBarHash}).ez-active-filter-bar .ez-active-filter-bar__chip`
+      );
+      expect(activeBarCss).not.toContain(`:where(.${activeBarHash}).ez-active-filter-bar__chip`);
+      expect(window.getComputedStyle(activeBarChip).height).toBe('24px');
+
+      const popoverCss = getCssByHash(popoverHash);
+      expect(popoverCss).toContain(
+        `:where(.${popoverHash}).ez-filter-popover .ez-filter-popover__body`
+      );
+      expect(popoverCss).not.toContain(`:where(.${popoverHash}).ez-filter-popover__body`);
+      expect(window.getComputedStyle(popoverDialog).backgroundColor).toBe('rgb(31, 31, 31)');
+      expect(window.getComputedStyle(popoverBody).overflowY).toBe('auto');
+
+      const drawerCss = getCssByHash(drawerHash);
+      expect(drawerCss).toContain(
+        `:where(.${drawerHash}).ez-mobile-filter-drawer .ez-mobile-filter-drawer__sheet`
+      );
+      expect(drawerCss).not.toContain(`:where(.${drawerHash}).ez-mobile-filter-drawer__sheet`);
+      expect(window.getComputedStyle(drawerSheet).backgroundColor).toBe('rgb(31, 31, 31)');
+    });
+
+    it('supports custom antd prefixCls in dropdown containment and Escape handling', async () => {
+      const user = userEvent.setup();
+      const { container } = renderSearchBar(
+        <AntdConfigProvider prefixCls='ez'>
+          <SearchBar modelName='user' showAddMenu>
+            <SearchBar.Item label='用户名' name='username'>
+              <Input />
+            </SearchBar.Item>
+            <SearchBar.Item label='角色编码' name='roleCode'>
+              <Input />
+            </SearchBar.Item>
+            <SearchBar.Item label='状态' name='status'>
+              <Select
+                options={[
+                  { label: '启用', value: 'enabled' },
+                  { label: '禁用', value: 'disabled' },
+                ]}
+              />
+            </SearchBar.Item>
+          </SearchBar>
+        </AntdConfigProvider>,
+        { width: 720, modelName: 'user' }
+      );
+
+      const popoverDialog = document.body.querySelector('.ez-filter-popover') as HTMLElement;
+      const popoverBody = document.body.querySelector('.ez-filter-popover__body') as HTMLElement;
+      await waitFor(() => {
+        expect(within(popoverBody).getByRole('combobox', { hidden: true })).toBeInTheDocument();
+      });
+
+      const filterBtn = container.querySelector('.ez-search-bar__filter-btn') as HTMLButtonElement;
+      await user.click(filterBtn);
+      expect(popoverDialog).toHaveAttribute('aria-hidden', 'false');
+
+      await user.click(within(popoverBody).getByRole('combobox'));
+      await waitFor(() => {
+        expect(document.querySelector('.ez-select-dropdown:not(.ez-select-dropdown-hidden)')).toBeInTheDocument();
+      });
+
+      const optionEl = screen.getByText('启用');
+      fireEvent.mouseDown(optionEl);
+      expect(popoverDialog).toHaveAttribute('aria-hidden', 'false');
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(popoverDialog).toHaveAttribute('aria-hidden', 'false');
+    });
+
+    it('renders SearchBarClass directly without requiring injected styleHashId or antPrefixCls', () => {
+      const { container } = render(
+        <SearchBarClass modelName='user'>
+          <SearchBar.Item label='名称' name='name'>
+            <Input />
+          </SearchBar.Item>
+        </SearchBarClass>
+      );
+      expect(container.querySelector('.table_search_bar')).toBeInTheDocument();
     });
   });
 });

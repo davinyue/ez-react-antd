@@ -61,7 +61,7 @@ const GridPage: React.FC = () => {
             <Descriptions bordered size="small" column={2}>
               <Descriptions.Item label="width">{responsive.width}px</Descriptions.Item>
               <Descriptions.Item label="type">
-                <Tag color="blue">{responsive.type.toUpperCase()}</Tag>
+                <Tag color="processing">{responsive.type.toUpperCase()}</Tag>
               </Descriptions.Item>
               <Descriptions.Item label="isMobile">
                 <Tag color={responsive.isMobile ? 'green' : 'default'}>
@@ -133,7 +133,7 @@ const GridPage: React.FC = () => {
                 {logs.map((log) => (
                   <div key={log.id} className="grid-page__log-item">
                     <Text type="secondary">{log.time}</Text>
-                    <Tag color="blue">{log.type.toUpperCase()}</Tag>
+                    <Tag color="processing">{log.type.toUpperCase()}</Tag>
                     <Text>{log.width}px</Text>
                   </div>
                 ))}

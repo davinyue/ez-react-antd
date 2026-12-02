@@ -1,7 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Provider } from 'react-redux';
 import { BrowserRouter, Route, Routes, useNavigate, useSearchParams } from 'react-router';
-import { Alert, Button, ConfigProvider as AntdConfigProvider, Tag, message } from 'antd';
+import {
+  Alert,
+  App as AntdApp,
+  Button,
+  ConfigProvider as AntdConfigProvider,
+  Tag,
+  message,
+  theme as antdTheme,
+} from 'antd';
+import type { ThemeConfig } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import {
   AppstoreOutlined,
@@ -19,12 +28,15 @@ import {
   UserOutlined,
 } from '@ant-design/icons';
 import {
-  AdminLayout,
+  AppLayout,
   ConfigProvider,
   NoFoundPage,
   NotAuthorizedPage,
+  useEzToken,
   type EzAntdConfig,
   type HeaderUserMenuItem,
+  type LayoutThemeConfig,
+  type LayoutThemeMode,
   type MenuDef,
 } from 'ez-react-antd';
 import {
@@ -36,7 +48,7 @@ import {
 import { mockRequest, mockResponseIsSuccess, mockUpload } from '../mock/mockRequest';
 import { exampleStore } from '../store';
 import OverviewPage from '../pages/OverviewPage';
-import AdminLayoutPage from '../pages/AdminLayoutPage';
+import AppLayoutPage from '../pages/AppLayoutPage';
 import PortalLayoutPage from '../pages/PortalLayoutPage';
 import PortalPreviewPage from '../pages/PortalPreviewPage';
 import GridPage from '../pages/GridPage';
@@ -53,7 +65,69 @@ import './App.less';
 
 type ExampleShellMode = 'admin' | 'portal';
 
+interface ExampleThemeState {
+  colorPrimary: string;
+  mode: LayoutThemeMode;
+  dark: boolean;
+  siderTheme: 'dark' | 'light';
+  compact: boolean;
+  borderRadius: number;
+}
+
 const SHELL_MODE_STORAGE_KEY = 'ezExampleShellMode';
+const THEME_STORAGE_KEY = 'ezExampleAntdTheme';
+
+const DEFAULT_THEME_STATE: ExampleThemeState = {
+  colorPrimary: '#1677ff',
+  mode: 'light',
+  dark: false,
+  siderTheme: 'light',
+  compact: false,
+  borderRadius: 6,
+};
+
+/**
+ * 判断系统是否处于暗色配色模式
+ */
+function detectSystemDarkMode(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+/**
+ * 读取本地持久化的示例主题配置（同源 iframe 可通过 storage 事件同步）
+ */
+function readStoredThemeState(): ExampleThemeState {
+  if (typeof window === 'undefined') {
+    return DEFAULT_THEME_STATE;
+  }
+  try {
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (!raw) {
+      return DEFAULT_THEME_STATE;
+    }
+    const parsed = JSON.parse(raw) as Partial<ExampleThemeState>;
+    const mode: LayoutThemeMode =
+      parsed.mode === 'light' || parsed.mode === 'dark' || parsed.mode === 'system'
+        ? parsed.mode
+        : parsed.dark
+          ? 'dark'
+          : 'light';
+    const resolvedDark = mode === 'dark' || (mode === 'system' && detectSystemDarkMode());
+    return {
+      colorPrimary: typeof parsed.colorPrimary === 'string' ? parsed.colorPrimary : DEFAULT_THEME_STATE.colorPrimary,
+      mode,
+      dark: resolvedDark,
+      siderTheme: resolvedDark ? 'dark' : 'light',
+      compact: Boolean(parsed.compact),
+      borderRadius: typeof parsed.borderRadius === 'number' ? parsed.borderRadius : DEFAULT_THEME_STATE.borderRadius,
+    };
+  } catch {
+    return DEFAULT_THEME_STATE;
+  }
+}
 
 const INITIAL_EZ_CONFIG: EzAntdConfig = {
   request: mockRequest,
@@ -101,9 +175,9 @@ const AdminOnlyDemoPage: React.FC = () => {
         type="success"
         showIcon
         title="管理员专属菜单页面"
-        description="该菜单项在 AdminLayout.menus 中配置了 permission: 'admin:panel'。在“权限与配置”或“AdminLayout”页面切换为访客/未登录时，侧边栏与移动端底部导航栏会自动隐藏该菜单。"
+        description="该菜单项在 AppLayout.menus 中配置了 permission: 'admin:panel'。在“权限与配置”或“AppLayout”页面切换为访客/未登录时，侧边栏与移动端底部导航栏会自动隐藏该菜单。"
         action={
-          <Button size="small" onClick={() => navigate('/layout/admin-layout')}>
+          <Button size="small" onClick={() => navigate('/layout/app-layout')}>
             返回布局配置
           </Button>
         }
@@ -114,11 +188,15 @@ const AdminOnlyDemoPage: React.FC = () => {
 
 interface ExampleShellProps {
   isInIframe: boolean;
+  layoutThemeConfig: LayoutThemeConfig;
+  onLayoutThemeConfigChange: (nextConfig: Required<LayoutThemeConfig>) => void;
   onSwitchToPortalShell?: () => void;
 }
 
 const ExampleShell: React.FC<ExampleShellProps> = ({
   isInIframe,
+  layoutThemeConfig,
+  onLayoutThemeConfigChange,
   onSwitchToPortalShell,
 }) => {
   const navigate = useNavigate();
@@ -144,8 +222,8 @@ const ExampleShell: React.FC<ExampleShellProps> = ({
           {
             id: 'layout-admin',
             parentId: 'layout',
-            path: '/layout/admin-layout',
-            title: 'AdminLayout 布局',
+            path: '/layout/app-layout',
+            title: 'AppLayout 应用布局',
             show: true,
           },
           {
@@ -304,7 +382,7 @@ const ExampleShell: React.FC<ExampleShellProps> = ({
 
   const headerExtra = layoutSettings.showHeaderExtra ? (
     <div className="example-app__header-extra">
-      <Tag color="blue">dev:example 实时源码模式</Tag>
+      <Tag color="processing">dev:example 实时源码模式</Tag>
       <Tag color={auth.isAuthenticated ? 'success' : 'error'}>
         {auth.isAuthenticated ? `角色：${auth.roles.join(' / ') || '无'}` : '未登录'}
       </Tag>
@@ -325,9 +403,12 @@ const ExampleShell: React.FC<ExampleShellProps> = ({
   return (
     <>
       {contextHolder}
-      <AdminLayout
+      <AppLayout
         appName={layoutSettings.appName}
         menus={menus}
+        themeConfig={layoutThemeConfig}
+        onThemeConfigChange={onLayoutThemeConfigChange}
+        applyThemeToProvider={false}
         userInfo={{
           userName: layoutSettings.userName,
           avatar: layoutSettings.avatar,
@@ -338,7 +419,7 @@ const ExampleShell: React.FC<ExampleShellProps> = ({
           if (key === 'profile') {
             navigate('/auth/permission');
           } else if (key === 'layout-settings') {
-            navigate('/layout/admin-layout');
+            navigate('/layout/app-layout');
           } else if (key === 'overview') {
             navigate('/');
           } else if (key === 'switch-portal-shell') {
@@ -346,13 +427,14 @@ const ExampleShell: React.FC<ExampleShellProps> = ({
           }
         }}
         onLogout={() => {
-          messageApi.info('触发了 AdminLayout onLogout 回调（示例模式不退出）');
+          messageApi.info('触发了 AppLayout onLogout 回调（示例模式不退出）');
         }}
       >
         <div className="example-app__content">
           <Routes>
             <Route path="/" element={<OverviewPage />} />
-            <Route path="/layout/admin-layout" element={<AdminLayoutPage />} />
+            <Route path="/layout/app-layout" element={<AppLayoutPage />} />
+            <Route path="/layout/admin-layout" element={<AppLayoutPage />} />
             <Route
               path="/layout/portal-layout"
               element={
@@ -376,12 +458,22 @@ const ExampleShell: React.FC<ExampleShellProps> = ({
             <Route path="*" element={<NoFoundPage />} />
           </Routes>
         </div>
-      </AdminLayout>
+      </AppLayout>
     </>
   );
 };
 
-const AppRouter: React.FC = () => {
+interface AppRouterProps {
+  themeState: ExampleThemeState;
+  systemDark: boolean;
+  onThemeStateChange: (patch: Partial<ExampleThemeState>) => void;
+}
+
+const AppRouter: React.FC<AppRouterProps> = ({
+  themeState,
+  systemDark,
+  onThemeStateChange,
+}) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [shellMode, setShellMode] = useState<ExampleShellMode>(() => resolveInitialShellMode());
@@ -415,20 +507,64 @@ const AppRouter: React.FC = () => {
     [navigate]
   );
 
+  const layoutThemeConfig = useMemo<LayoutThemeConfig>(
+    () => ({
+      mode: themeState.mode,
+      colorPrimary: themeState.colorPrimary,
+      compact: themeState.compact,
+      borderRadius: themeState.borderRadius,
+    }),
+    [themeState]
+  );
+
+  const handleLayoutThemeConfigChange = useCallback(
+    (nextConfig: Required<LayoutThemeConfig>) => {
+      onThemeStateChange({
+        mode: nextConfig.mode,
+        dark: nextConfig.siderTheme === 'dark',
+        siderTheme: nextConfig.siderTheme,
+        colorPrimary: nextConfig.colorPrimary,
+        compact: nextConfig.compact,
+        borderRadius: nextConfig.borderRadius,
+      });
+    },
+    [onThemeStateChange]
+  );
+
+  const isStandalonePreviewSandbox =
+    searchParams.get('embed') === '1' || searchParams.has('theme');
+
   return (
     <Routes>
-      <Route path="/portal-preview" element={<PortalPreviewPage mode="preview" />} />
+      <Route
+        path="/portal-preview"
+        element={
+          <PortalPreviewPage
+            mode="preview"
+            systemDark={systemDark}
+            portalThemeConfig={isStandalonePreviewSandbox ? undefined : layoutThemeConfig}
+            onPortalThemeConfigChange={
+              isStandalonePreviewSandbox ? undefined : handleLayoutThemeConfigChange
+            }
+          />
+        }
+      />
       <Route
         path="/*"
         element={
           !isInIframe && effectiveShellMode === 'portal' ? (
             <PortalPreviewPage
               mode="shell"
+              systemDark={systemDark}
+              portalThemeConfig={layoutThemeConfig}
+              onPortalThemeConfigChange={handleLayoutThemeConfigChange}
               onSwitchToAdminShell={() => switchShell('admin')}
             />
           ) : (
             <ExampleShell
               isInIframe={isInIframe}
+              layoutThemeConfig={layoutThemeConfig}
+              onLayoutThemeConfigChange={handleLayoutThemeConfigChange}
               onSwitchToPortalShell={!isInIframe ? () => switchShell('portal') : undefined}
             />
           )
@@ -439,19 +575,113 @@ const AppRouter: React.FC = () => {
 };
 
 /**
+ * 将当前 Ant Design 主题 Token 同步至文档根 CSS 变量，供示例应用业务页面样式实时消费
+ */
+const ExampleThemeCssVars: React.FC = () => {
+  const { token } = useEzToken();
+
+  useEffect(() => {
+    if (typeof document === 'undefined') {
+      return;
+    }
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--example-primary', token.colorPrimary);
+    rootStyle.setProperty('--example-primary-hover', token.colorPrimaryHover);
+    rootStyle.setProperty('--example-primary-bg', token.colorPrimaryBg);
+    rootStyle.setProperty('--example-primary-bg-hover', token.colorPrimaryBgHover);
+    rootStyle.setProperty('--example-primary-border', token.colorPrimaryBorder);
+    rootStyle.setProperty('--example-bg-container', token.colorBgContainer);
+    rootStyle.setProperty('--example-bg-subtle', token.colorFillAlter);
+    rootStyle.setProperty('--example-bg-layout', token.colorBgLayout);
+    rootStyle.setProperty('--example-border', token.colorBorder);
+    rootStyle.setProperty('--example-border-secondary', token.colorBorderSecondary);
+    rootStyle.setProperty('--example-text', token.colorText);
+    rootStyle.setProperty('--example-text-secondary', token.colorTextSecondary);
+    rootStyle.setProperty('--example-text-tertiary', token.colorTextTertiary);
+    rootStyle.setProperty('--example-error-bg', token.colorErrorBg);
+    rootStyle.setProperty('--example-error-border', token.colorErrorBorder);
+  }, [token]);
+
+  return null;
+};
+
+/**
  * 示例应用根组件
  */
 const App: React.FC = () => {
+  const [themeState, setThemeState] = useState<ExampleThemeState>(() => readStoredThemeState());
+  const [systemDark, setSystemDark] = useState<boolean>(() => detectSystemDarkMode());
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (event: MediaQueryListEvent) => setSystemDark(event.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const handleThemeStateChange = useCallback((patch: Partial<ExampleThemeState>) => {
+    setThemeState((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // 忽略存储受限异常
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return undefined;
+    }
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === THEME_STORAGE_KEY) {
+        setThemeState(readStoredThemeState());
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
+  const antdThemeConfig = useMemo<ThemeConfig>(() => {
+    const resolvedDark =
+      themeState.mode === 'dark' || (themeState.mode === 'system' && systemDark);
+    const algorithms = [resolvedDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm];
+    if (themeState.compact) {
+      algorithms.push(antdTheme.compactAlgorithm);
+    }
+    return {
+      algorithm: algorithms,
+      token: {
+        colorPrimary: themeState.colorPrimary,
+        colorInfo: themeState.colorPrimary,
+        colorLink: themeState.colorPrimary,
+        borderRadius: themeState.borderRadius,
+      },
+    };
+  }, [systemDark, themeState]);
+
   return (
     <Provider store={exampleStore}>
-      <AntdConfigProvider locale={zhCN}>
-        <ConfigProvider value={INITIAL_EZ_CONFIG}>
-          <ExampleDemoProvider>
-            <BrowserRouter>
-              <AppRouter />
-            </BrowserRouter>
-          </ExampleDemoProvider>
-        </ConfigProvider>
+      <AntdConfigProvider locale={zhCN} theme={antdThemeConfig}>
+        <AntdApp>
+          <ExampleThemeCssVars />
+          <ConfigProvider value={INITIAL_EZ_CONFIG}>
+            <ExampleDemoProvider>
+              <BrowserRouter>
+                <AppRouter
+                  themeState={themeState}
+                  systemDark={systemDark}
+                  onThemeStateChange={handleThemeStateChange}
+                />
+              </BrowserRouter>
+            </ExampleDemoProvider>
+          </ConfigProvider>
+        </AntdApp>
       </AntdConfigProvider>
     </Provider>
   );

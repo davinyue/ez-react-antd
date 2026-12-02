@@ -113,7 +113,7 @@ const TableShowcasePage: React.FC = () => {
         title: '角色',
         dataIndex: 'role',
         width: 120,
-        render: (role: string) => <Tag color="blue">{role}</Tag>,
+        render: (role: string) => <Tag color="processing">{role}</Tag>,
       },
       {
         title: '状态',
@@ -229,7 +229,7 @@ const TableShowcasePage: React.FC = () => {
                   { label: '单选 Radio', value: 'radio' },
                 ]}
               />
-              <Tag color="blue">已选 {selectedRowKeys.length} 项</Tag>
+              <Tag color="processing">已选 {selectedRowKeys.length} 项</Tag>
             </Space>
           }
         >

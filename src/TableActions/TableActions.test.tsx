@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
-import { Modal, message } from 'antd';
+import { App as AntdApp, ConfigProvider as AntdConfigProvider, Modal, message, theme as antdTheme } from 'antd';
 import { StarOutlined } from '@ant-design/icons';
 import Auth from '../Auth';
 import { ConfigProvider, hasAuthPermission, type EzAntdConfig } from '../ConfigProvider';
@@ -1195,6 +1195,66 @@ describe('TableActions', () => {
         HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
         window.getComputedStyle = originalGetComputedStyle;
       }
+    });
+  });
+
+  describe('CSS-in-JS theme & App dynamic feedback support', () => {
+    it('attaches hashId to TableActions and MobileActionSheet and reflects darkAlgorithm tokens', () => {
+      const { container } = render(
+        <AntdConfigProvider theme={{ algorithm: antdTheme.darkAlgorithm }}>
+          <TableActions mobileMode="mobile" actions={createSampleActions({}, 5)} />
+        </AntdConfigProvider>,
+      );
+
+      const wrapper = container.querySelector('.table-actions') as HTMLElement;
+      const wrapperHash = wrapper.className.match(/\bez-css-[a-z0-9]+\b/)?.[0] ?? '';
+      expect(wrapperHash).not.toBe('');
+
+      fireEvent.click(screen.getByRole('button', { name: '更多' }));
+      const sheet = document.body.querySelector('.table-actions-sheet') as HTMLElement;
+      const sheetHash = sheet.className.match(/\bez-css-[a-z0-9]+\b/)?.[0] ?? '';
+      expect(sheetHash).not.toBe('');
+      const panel = sheet.querySelector('.table-actions-sheet__panel') as HTMLElement;
+
+      const styleTexts = Array.from(document.head.querySelectorAll('style')).map(
+        (styleEl) => styleEl.textContent || '',
+      );
+      const wrapperCss = styleTexts.filter((text) => text.includes(wrapperHash)).join('\n');
+      expect(wrapperCss).toContain(
+        `:where(.${wrapperHash}).table-actions.table-actions--mobile.table-actions--mobile .table-actions__mobile-btn`,
+      );
+
+      const sheetCss = styleTexts.filter((text) => text.includes(sheetHash)).join('\n');
+      expect(sheetCss).toContain(
+        `:where(.${sheetHash}).table-actions-sheet .table-actions-sheet__panel`,
+      );
+      expect(sheetCss).not.toContain(`:where(.${sheetHash}).table-actions-sheet__panel`);
+      expect(window.getComputedStyle(panel).backgroundColor).toBe('rgb(31, 31, 31)');
+    });
+
+    it('uses App dynamic modal feedback when wrapped inside Antd App', () => {
+      const staticConfirmSpy = vi.spyOn(Modal, 'confirm');
+
+      render(
+        <AntdConfigProvider>
+          <AntdApp>
+            <TableActions
+              mobileMode="desktop"
+              actions={[
+                {
+                  type: 'delete',
+                  confirm: { title: '动态确认框测试' },
+                  onClick: vi.fn(),
+                },
+              ]}
+            />
+          </AntdApp>
+        </AntdConfigProvider>,
+      );
+
+      fireEvent.click(document.querySelector('.action-button.action-delete') as HTMLElement);
+      expect(staticConfirmSpy).not.toHaveBeenCalled();
+      expect(document.querySelector('.ant-modal-confirm-title')).toHaveTextContent('动态确认框测试');
     });
   });
 });

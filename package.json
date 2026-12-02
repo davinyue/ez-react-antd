@@ -36,6 +36,7 @@
     "@fortawesome/free-regular-svg-icons": ">=6 <8",
     "@fortawesome/free-solid-svg-icons": ">=6 <8",
     "@fortawesome/react-fontawesome": ">=3 <4",
+    "@ant-design/cssinjs": ">=2 <3",
     "@ant-design/icons": ">=6 <7",
     "antd": ">=6 <7",
     "antd-img-crop": ">=4 <5",
@@ -48,6 +49,7 @@
     "redux": ">=5 <6"
   },
   "devDependencies": {
+    "@ant-design/cssinjs": "^2.1.2",
     "@ant-design/icons": "^6.3.4",
     "@eslint/js": "^10.0.1",
     "@fortawesome/fontawesome-svg-core": "^7.3.1",

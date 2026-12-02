@@ -188,7 +188,7 @@ const RemoteTreePage: React.FC = () => {
                 <Descriptions.Item label="节点 ID">{selectedNode.id}</Descriptions.Item>
                 <Descriptions.Item label="组织名称">{selectedNode.name}</Descriptions.Item>
                 <Descriptions.Item label="组织编码">
-                  <Tag color="blue">{selectedNode.code}</Tag>
+                  <Tag color="processing">{selectedNode.code}</Tag>
                 </Descriptions.Item>
                 <Descriptions.Item label="负责人">{selectedNode.manager}</Descriptions.Item>
                 <Descriptions.Item label="编制人数">{selectedNode.memberCount} 人</Descriptions.Item>

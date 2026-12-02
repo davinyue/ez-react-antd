@@ -11,6 +11,9 @@ export type { PortalIframeContainerProps } from './IframeContainer';
 export type { PortalTabActionFloatProps } from './TabActionFloat';
 export type {
   PortalTheme,
+  PortalThemeMode,
+  PortalThemeColorPreset,
+  PortalThemeConfig,
   PortalMenuOpenType,
   PortalMenuType,
   PortalMenuItem,

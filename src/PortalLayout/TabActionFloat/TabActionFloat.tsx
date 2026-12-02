@@ -8,7 +8,7 @@ import {
   ReloadOutlined,
 } from '@ant-design/icons';
 import type { PortalTabActionItem } from '../types';
-import './TabActionFloat.less';
+import { useTabActionFloatStyle } from './TabActionFloat.styles';
 
 /**
  * 门户右侧悬浮页签操作菜单属性
@@ -57,6 +57,7 @@ const TabActionFloat: React.FC<PortalTabActionFloatProps> = ({
   onCopyLink,
   extraActions,
 }) => {
+  const { hashId, cx } = useTabActionFloatStyle();
   const [open, setOpen] = useState(false);
   const disableCommonActions = !hasActiveTab;
 
@@ -109,7 +110,7 @@ const TabActionFloat: React.FC<PortalTabActionFloatProps> = ({
 
   return (
     <div
-      className={`portal_tab_action_float${open ? ' portal_tab_action_float_open' : ''}`}
+      className={cx(hashId, 'portal_tab_action_float', open && 'portal_tab_action_float_open')}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
       onFocus={() => setOpen(true)}

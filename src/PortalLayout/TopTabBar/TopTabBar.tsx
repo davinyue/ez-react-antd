@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { CloseOutlined } from '@ant-design/icons';
 import type { PortalTabItem } from '../types';
-import './TopTabBar.less';
+import { useTopTabBarStyle } from './TopTabBar.styles';
 
 /** 拖拽触发阈值（px） */
 const DRAG_THRESHOLD_PX = 5;
@@ -29,6 +29,7 @@ const TopTabBar: React.FC<PortalTopTabBarProps> = ({
   onClick,
   onClose,
 }) => {
+  const { hashId, cx } = useTopTabBarStyle();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const dragStateRef = useRef({
     isMouseDown: false,
@@ -180,7 +181,7 @@ const TopTabBar: React.FC<PortalTopTabBarProps> = ({
 
   return (
     <div
-      className="portal_top_tab_bar"
+      className={cx(hashId, 'portal_top_tab_bar')}
       ref={scrollRef}
       onMouseDown={handleMouseDown}
       onClickCapture={handleClickCapture}

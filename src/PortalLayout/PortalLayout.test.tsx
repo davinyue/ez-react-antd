@@ -1,7 +1,7 @@
-import { createRef } from 'react';
+import { createRef, useEffect, useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { message } from 'antd';
+import { App as AntdApp, ConfigProvider as AntdConfigProvider, message, theme as antdTheme } from 'antd';
 import { ConfigProvider } from '../ConfigProvider';
 import PortalLayout from './PortalLayout';
 import type { PortalLayoutRef, PortalMenuItem, PortalTabItem } from './types';
@@ -570,7 +570,7 @@ describe('PortalLayout', () => {
     );
 
     expect(container.querySelector('.portal_layout_theme_dark')).not.toBeNull();
-    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.click(screen.getByRole('button', { name: '切换为浅色外观' }));
     expect(onThemeChange).toHaveBeenCalledWith('light');
     expect(container.querySelector('.portal_layout_theme_light')).not.toBeNull();
 
@@ -594,7 +594,8 @@ describe('PortalLayout', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    fireEvent.click(screen.getByRole('button', { name: '浅色' }));
     expect(onThemeChange).toHaveBeenCalledWith('light');
     expect(container.querySelector('.portal_layout_theme_dark')).not.toBeNull();
 
@@ -1122,5 +1123,657 @@ describe('PortalLayout', () => {
     expect(
       container.querySelector('.portal_layout_system_row .portal_layout_system_dot')
     ).toBeInTheDocument();
+  });
+
+  it('supports Antd v6 ConfigProvider theme customization, darkAlgorithm, nested multi-themes, dynamic prefixCls, and App feedback', async () => {
+    const menus = createSampleMenus();
+
+    const { container } = render(
+      <AntdConfigProvider
+        prefixCls="custom"
+        iconPrefixCls="customicon"
+        theme={{
+          algorithm: antdTheme.darkAlgorithm,
+          token: {
+            colorPrimary: '#722ed1',
+            borderRadius: 12,
+          },
+        }}
+      >
+        <AntdApp>
+          <PortalLayout menus={menus} initialMenuId="a-users" />
+        </AntdApp>
+      </AntdConfigProvider>
+    );
+
+    const rootBox = container.querySelector('.portal_layout_box') as HTMLElement;
+    expect(rootBox).not.toBeNull();
+    const rootHash = Array.from(rootBox.classList).find((cls) => cls.startsWith('ez-css-'));
+    expect(rootHash).toBeTruthy();
+
+    const siderWrapper = container.querySelector('.portal_sider_menu_wrapper') as HTMLElement;
+    expect(Array.from(siderWrapper.classList).some((cls) => cls.startsWith('ez-css-'))).toBe(true);
+
+    const headerBox = container.querySelector('.portal_header_menu_box') as HTMLElement;
+    expect(Array.from(headerBox.classList).some((cls) => cls.startsWith('ez-css-'))).toBe(true);
+
+    const tabBar = container.querySelector('.portal_top_tab_bar') as HTMLElement;
+    expect(Array.from(tabBar.classList).some((cls) => cls.startsWith('ez-css-'))).toBe(true);
+
+    const iframeContainer = container.querySelector('.portal_iframe_container') as HTMLElement;
+    expect(Array.from(iframeContainer.classList).some((cls) => cls.startsWith('ez-css-'))).toBe(true);
+
+    const floatBox = container.querySelector('.portal_tab_action_float') as HTMLElement;
+    expect(Array.from(floatBox.classList).some((cls) => cls.startsWith('ez-css-'))).toBe(true);
+
+    // 验证系统选择器弹层挂载了相同 hashId
+    const combobox = screen.getByRole('combobox');
+    fireEvent.mouseDown(combobox);
+    const selectDropdown = document.querySelector('.portal_layout_select_dropdown') as HTMLElement;
+    expect(selectDropdown).not.toBeNull();
+    expect(selectDropdown).toHaveClass(rootHash as string);
+
+    // 验证样式表已注入定制主色（darkAlgorithm 衍生色）与自定义 prefixCls
+    const expectedDarkPrimary = antdTheme.getDesignToken({
+      algorithm: antdTheme.darkAlgorithm,
+      token: { colorPrimary: '#722ed1', borderRadius: 12 },
+    }).colorPrimary;
+    const allStyles = Array.from(document.head.querySelectorAll('style'))
+      .map((el) => el.textContent || '')
+      .join('\n');
+    expect(allStyles).toContain(`--portal-primary:${expectedDarkPrimary}`);
+    expect(allStyles).toContain('.custom-layout');
+    expect(allStyles).toContain('.custom-menu');
+
+    // 验证嵌套多主题各自生成独立 hashId
+    const { container: nestedContainer } = render(
+      <AntdConfigProvider theme={{ token: { colorPrimary: '#1677ff' } }}>
+        <div data-testid="theme-a">
+          <PortalLayout menus={menus} />
+        </div>
+        <AntdConfigProvider theme={{ token: { colorPrimary: '#eb2f96' } }}>
+          <div data-testid="theme-b">
+            <PortalLayout menus={menus} />
+          </div>
+        </AntdConfigProvider>
+      </AntdConfigProvider>
+    );
+
+    const boxA = nestedContainer.querySelector('[data-testid="theme-a"] .portal_layout_box') as HTMLElement;
+    const boxB = nestedContainer.querySelector('[data-testid="theme-b"] .portal_layout_box') as HTMLElement;
+    const hashA = Array.from(boxA.classList).find((cls) => cls.startsWith('ez-css-'));
+    const hashB = Array.from(boxB.classList).find((cls) => cls.startsWith('ez-css-'));
+    expect(hashA).toBeTruthy();
+    expect(hashB).toBeTruthy();
+    expect(hashA).not.toBe(hashB);
+
+    // 验证 <App> 包裹下复制链接通过 feedback.message 正常触发且不抛错
+    fireEvent.click(screen.getAllByRole('button', { name: '页签操作' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: '复制链接' }));
+    await waitFor(() => {
+      expect(navigator.clipboard.writeText).toHaveBeenCalled();
+    });
+  });
+
+  it('defaults to light sidebar and syncs Sider/Menu theme when toggling between light and dark modes', () => {
+    const menus = createSampleMenus();
+    const layoutRef = createRef<PortalLayoutRef>();
+
+    const { container } = render(<PortalLayout ref={layoutRef} menus={menus} />);
+
+    // 默认浅色状态下左侧菜单栏为 .portal_layout_theme_light，Sider 与 Menu 均为浅色
+    expect(container.querySelector('.portal_layout_theme_light')).not.toBeNull();
+    expect(container.querySelector('.portal_layout_theme_dark')).toBeNull();
+    expect(container.querySelector('.ant-layout-sider-light')).not.toBeNull();
+    expect(container.querySelector('.ant-menu-light')).not.toBeNull();
+    expect(layoutRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'light',
+      siderTheme: 'light',
+    });
+
+    // 切换为暗黑模式，侧栏与 Menu 同步切为暗色
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    expect(container.querySelector('.portal_layout_theme_dark')).not.toBeNull();
+    expect(container.querySelector('.ant-layout-sider-dark')).not.toBeNull();
+    expect(container.querySelector('.ant-menu-dark')).not.toBeNull();
+    expect(layoutRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'dark',
+      siderTheme: 'dark',
+    });
+
+    // 从暗黑模式切回浅色模式，左侧菜单栏与 Sider/Menu 同步切回浅色
+    fireEvent.click(screen.getByRole('button', { name: '切换为浅色外观' }));
+    expect(container.querySelector('.portal_layout_theme_light')).not.toBeNull();
+    expect(container.querySelector('.portal_layout_theme_dark')).toBeNull();
+    expect(container.querySelector('.ant-layout-sider-light')).not.toBeNull();
+    expect(container.querySelector('.ant-menu-light')).not.toBeNull();
+    expect(layoutRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'light',
+      siderTheme: 'light',
+    });
+  });
+
+  it('preserves active tab React state without unmounting when switching primary color via ThemeSwitcher', () => {
+    const menus = createSampleMenus();
+    const layoutRef = createRef<PortalLayoutRef>();
+    const onMount = vi.fn();
+    const onUnmount = vi.fn();
+
+    const StatefulCounterTab = () => {
+      const [count, setCount] = useState(0);
+      useEffect(() => {
+        onMount();
+        return () => onUnmount();
+      }, []);
+      return (
+        <div>
+          <span data-testid="tab-counter">{count}</span>
+          <button type="button" onClick={() => setCount((prev) => prev + 1)}>
+            计数加一
+          </button>
+        </div>
+      );
+    };
+
+    const { container } = render(
+      <PortalLayout
+        ref={layoutRef}
+        menus={menus}
+        initialTab={{
+          key: 'counter-tab',
+          label: '计数器页签',
+          content: <StatefulCounterTab />,
+        }}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '计数加一' }));
+    expect(screen.getByTestId('tab-counter')).toHaveTextContent('1');
+    expect(onMount).toHaveBeenCalledTimes(1);
+    expect(onUnmount).not.toHaveBeenCalled();
+
+    // 点击侧栏底部方案 C 外露“翡翠绿”主色点
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
+
+    // 页签未卸载重建，内部 state 保持为 1
+    expect(screen.getByTestId('tab-counter')).toHaveTextContent('1');
+    expect(onMount).toHaveBeenCalledTimes(1);
+    expect(onUnmount).not.toHaveBeenCalled();
+
+    // ref.getThemeConfig().colorPrimary 与内部样式表同步更新为 #00b96b
+    expect(layoutRef.current?.getThemeConfig().colorPrimary).toBe('#00b96b');
+    const rootBox = container.querySelector('.portal_layout_box') as HTMLElement;
+    const rootHash = Array.from(rootBox.classList).find((cls) => cls.startsWith('ez-css-'));
+    expect(rootHash).toBeTruthy();
+    const scopedStyles = Array.from(document.head.querySelectorAll('style'))
+      .map((el) => el.textContent || '')
+      .filter((text) => text.includes(rootHash as string))
+      .join('\n');
+    expect(scopedStyles).toContain('--portal-primary:#00b96b');
+  });
+
+  it('inherits outer ConfigProvider dark theme and colorPrimary without overriding outer styles when themeConfig is omitted', () => {
+    const menus = createSampleMenus();
+    const layoutRef = createRef<PortalLayoutRef>();
+
+    const { container } = render(
+      <AntdConfigProvider
+        theme={{
+          token: { colorPrimary: '#00b96b' },
+          algorithm: antdTheme.darkAlgorithm,
+        }}
+      >
+        <PortalLayout ref={layoutRef} menus={menus} />
+      </AntdConfigProvider>
+    );
+
+    expect(layoutRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'dark',
+      siderTheme: 'dark',
+      colorPrimary: '#00b96b',
+    });
+
+    // 不覆盖外层暗黑样式：侧栏与样式表保持外层 darkAlgorithm 风格
+    expect(container.querySelector('.portal_layout_theme_dark')).not.toBeNull();
+    expect(container.querySelector('.ant-layout-sider-dark')).not.toBeNull();
+    const expectedDarkPrimary = antdTheme.getDesignToken({
+      algorithm: antdTheme.darkAlgorithm,
+      token: { colorPrimary: '#00b96b' },
+    }).colorPrimary;
+    const rootBox = container.querySelector('.portal_layout_box') as HTMLElement;
+    const rootHash = Array.from(rootBox.classList).find((cls) => cls.startsWith('ez-css-'));
+    const scopedStyles = Array.from(document.head.querySelectorAll('style'))
+      .map((el) => el.textContent || '')
+      .filter((text) => text.includes(rootHash as string))
+      .join('\n');
+    expect(scopedStyles).toContain(`--portal-primary:${expectedDarkPrimary}`);
+  });
+
+  it('supports controlled/uncontrolled themeConfig, setThemeConfig, and mode="system" matchMedia updates', () => {
+    const menus = createSampleMenus();
+    const onThemeConfigChange = vi.fn();
+    const uncontrolledRef = createRef<PortalLayoutRef>();
+
+    // 非受控 defaultThemeConfig + ref.setThemeConfig
+    const { container, rerender } = render(
+      <PortalLayout
+        ref={uncontrolledRef}
+        menus={menus}
+        defaultThemeConfig={{
+          mode: 'light',
+          colorPrimary: '#722ed1',
+          compact: false,
+          borderRadius: 6,
+        }}
+        onThemeConfigChange={onThemeConfigChange}
+      />
+    );
+
+    expect(uncontrolledRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'light',
+      siderTheme: 'light',
+      colorPrimary: '#722ed1',
+      compact: false,
+      borderRadius: 6,
+    });
+
+    act(() => {
+      uncontrolledRef.current?.setThemeConfig({ compact: true, borderRadius: 10 });
+    });
+    expect(onThemeConfigChange).toHaveBeenCalledWith({
+      mode: 'light',
+      siderTheme: 'light',
+      colorPrimary: '#722ed1',
+      compact: true,
+      borderRadius: 10,
+    });
+    expect(uncontrolledRef.current?.getThemeConfig()).toMatchObject({
+      compact: true,
+      borderRadius: 10,
+    });
+
+    // 受控 themeConfig：回调触发但 props 未变更前保持受控值
+    onThemeConfigChange.mockClear();
+    rerender(
+      <PortalLayout
+        ref={uncontrolledRef}
+        menus={menus}
+        themeConfig={{
+          mode: 'light',
+          siderTheme: 'light',
+          colorPrimary: '#1677ff',
+          compact: false,
+          borderRadius: 6,
+        }}
+        onThemeConfigChange={onThemeConfigChange}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为火山橙' }));
+    expect(onThemeConfigChange).toHaveBeenCalledWith({
+      mode: 'light',
+      siderTheme: 'light',
+      colorPrimary: '#fa541c',
+      compact: false,
+      borderRadius: 6,
+    });
+    expect(uncontrolledRef.current?.getThemeConfig().colorPrimary).toBe('#1677ff');
+
+    act(() => {
+      uncontrolledRef.current?.setThemeConfig({ mode: 'dark' });
+    });
+    expect(onThemeConfigChange).toHaveBeenCalledWith({
+      mode: 'dark',
+      siderTheme: 'dark',
+      colorPrimary: '#1677ff',
+      compact: false,
+      borderRadius: 6,
+    });
+    expect(container.querySelector('.portal_layout_theme_light')).not.toBeNull();
+
+    // mode='system' 响应 matchMedia('(prefers-color-scheme: dark)') 动态变化
+    let systemMatches = false;
+    const listeners = new Set<(event: MediaQueryListEvent) => void>();
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        get matches() {
+          return query === '(prefers-color-scheme: dark)' ? systemMatches : false;
+        },
+        media: query,
+        onchange: null,
+        addListener: vi.fn((cb: (event: MediaQueryListEvent) => void) => listeners.add(cb)),
+        removeListener: vi.fn((cb: (event: MediaQueryListEvent) => void) => listeners.delete(cb)),
+        addEventListener: vi.fn((_type: string, cb: (event: MediaQueryListEvent) => void) =>
+          listeners.add(cb)
+        ),
+        removeEventListener: vi.fn((_type: string, cb: (event: MediaQueryListEvent) => void) =>
+          listeners.delete(cb)
+        ),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    const systemRef = createRef<PortalLayoutRef>();
+    const { container: systemContainer } = render(
+      <PortalLayout
+        ref={systemRef}
+        menus={menus}
+        defaultThemeConfig={{ mode: 'system' }}
+      />
+    );
+
+    expect(systemContainer.querySelector('.portal_layout_theme_light')).not.toBeNull();
+    expect(systemContainer.querySelector('.ant-layout-sider-light')).not.toBeNull();
+
+    act(() => {
+      systemMatches = true;
+      listeners.forEach((cb) =>
+        cb({ matches: true, media: '(prefers-color-scheme: dark)' } as MediaQueryListEvent)
+      );
+    });
+    expect(systemContainer.querySelector('.portal_layout_theme_dark')).not.toBeNull();
+    expect(systemContainer.querySelector('.ant-layout-sider-dark')).not.toBeNull();
+    expect(systemContainer.querySelector('.ant-menu-dark')).not.toBeNull();
+
+    act(() => {
+      systemMatches = false;
+      listeners.forEach((cb) =>
+        cb({ matches: false, media: '(prefers-color-scheme: dark)' } as MediaQueryListEvent)
+      );
+    });
+    expect(systemContainer.querySelector('.portal_layout_theme_light')).not.toBeNull();
+    expect(systemContainer.querySelector('.ant-layout-sider-light')).not.toBeNull();
+    expect(systemContainer.querySelector('.ant-menu-light')).not.toBeNull();
+  });
+
+  it('activates internal dark/light Antd theme for defaultTheme="dark", outer dark + theme="light", and guards controlled theme (C1 regression)', () => {
+    const menus = createSampleMenus();
+    const expectedDarkLayoutBg = antdTheme.getDesignToken({
+      algorithm: antdTheme.darkAlgorithm,
+    }).colorBgLayout;
+    const expectedLightLayoutBg = antdTheme.getDesignToken({
+      algorithm: antdTheme.defaultAlgorithm,
+    }).colorBgLayout;
+
+    // 1. 外层默认浅色下，<PortalLayout defaultTheme="dark" /> 内部注入 CSS 必须处于暗黑态
+    const { container: defaultDarkContainer, unmount: unmountDefaultDark } = render(
+      <PortalLayout menus={menus} defaultTheme="dark" />
+    );
+    expect(defaultDarkContainer.querySelector('.portal_layout_theme_dark')).not.toBeNull();
+    const defaultDarkBox = defaultDarkContainer.querySelector('.portal_layout_box') as HTMLElement;
+    const defaultDarkHash = Array.from(defaultDarkBox.classList).find((cls) => cls.startsWith('ez-css-'));
+    const defaultDarkStyles = Array.from(document.head.querySelectorAll('style'))
+      .map((el) => el.textContent || '')
+      .filter((text) => text.includes(defaultDarkHash as string))
+      .join('\n');
+    expect(defaultDarkStyles).toContain(`--portal-page-bg:${expectedDarkLayoutBg}`);
+    expect(defaultDarkStyles).not.toContain(`--portal-page-bg:${expectedLightLayoutBg}`);
+    unmountDefaultDark();
+
+    // 2. 外层 darkAlgorithm 包裹 <PortalLayout theme="light" /> 时，侧栏与内部样式均切换回浅色背景
+    const { container: forcedLightContainer, unmount: unmountForcedLight } = render(
+      <AntdConfigProvider theme={{ algorithm: antdTheme.darkAlgorithm }}>
+        <PortalLayout menus={menus} theme="light" />
+      </AntdConfigProvider>
+    );
+    expect(forcedLightContainer.querySelector('.portal_layout_theme_light')).not.toBeNull();
+    const forcedLightBox = forcedLightContainer.querySelector('.portal_layout_box') as HTMLElement;
+    const forcedLightHash = Array.from(forcedLightBox.classList).find((cls) => cls.startsWith('ez-css-'));
+    const forcedLightStyles = Array.from(document.head.querySelectorAll('style'))
+      .map((el) => el.textContent || '')
+      .filter((text) => text.includes(forcedLightHash as string))
+      .join('\n');
+    expect(forcedLightStyles).toContain(`--portal-page-bg:${expectedLightLayoutBg}`);
+    expect(forcedLightStyles).not.toContain('--portal-page-bg:#000000');
+    expect(forcedLightStyles).not.toContain('--portal-card-bg:#141414');
+    unmountForcedLight();
+
+    // 3. 受控 <PortalLayout theme="dark" /> 点击切浅色（外部不更新 theme）时，不副作用篡改内部主题
+    const onThemeChange = vi.fn();
+    const onThemeConfigChange = vi.fn();
+    const controlledRef = createRef<PortalLayoutRef>();
+    const { container: controlledContainer } = render(
+      <PortalLayout
+        ref={controlledRef}
+        menus={menus}
+        theme="dark"
+        onThemeChange={onThemeChange}
+        onThemeConfigChange={onThemeConfigChange}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '切换为浅色外观' }));
+    expect(onThemeChange).toHaveBeenCalledWith('light');
+    expect(onThemeConfigChange).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: 'light', siderTheme: 'light' })
+    );
+    expect(controlledContainer.querySelector('.portal_layout_theme_dark')).not.toBeNull();
+    expect(controlledRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'dark',
+      siderTheme: 'dark',
+    });
+
+    const controlledBox = controlledContainer.querySelector('.portal_layout_box') as HTMLElement;
+    const controlledHash = Array.from(controlledBox.classList).find((cls) => cls.startsWith('ez-css-'));
+    const controlledStyles = Array.from(document.head.querySelectorAll('style'))
+      .map((el) => el.textContent || '')
+      .filter((text) => text.includes(controlledHash as string))
+      .join('\n');
+    expect(controlledStyles).toContain(`--portal-page-bg:${expectedDarkLayoutBg}`);
+  });
+
+  it('keeps default #1677ff primary without double-darkening drift under outer darkAlgorithm without seed colorPrimary (H2 regression)', () => {
+    const menus = createSampleMenus();
+    const layoutRef = createRef<PortalLayoutRef>();
+
+    render(
+      <AntdConfigProvider theme={{ algorithm: antdTheme.darkAlgorithm }}>
+        <PortalLayout ref={layoutRef} menus={menus} />
+      </AntdConfigProvider>
+    );
+
+    expect(layoutRef.current?.getThemeConfig().colorPrimary).toBe('#1677ff');
+
+    // 切换紧凑模式与切回浅色模式，colorPrimary 仍严格保持 #1677ff
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    fireEvent.click(screen.getByRole('button', { name: '紧凑' }));
+    expect(layoutRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'dark',
+      compact: true,
+      colorPrimary: '#1677ff',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '切换为浅色外观' }));
+    expect(layoutRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'light',
+      siderTheme: 'light',
+      compact: true,
+      colorPrimary: '#1677ff',
+    });
+  });
+
+  it('preserves sequential same-tick setThemeConfig calls and skips redundant callbacks on repeated clicks (H3 regression)', () => {
+    const menus = createSampleMenus();
+    const layoutRef = createRef<PortalLayoutRef>();
+    const onThemeChange = vi.fn();
+    const onThemeConfigChange = vi.fn();
+
+    render(
+      <PortalLayout
+        ref={layoutRef}
+        menus={menus}
+        onThemeChange={onThemeChange}
+        onThemeConfigChange={onThemeConfigChange}
+      />
+    );
+
+    // 同一 tick 连续调用 setThemeConfig，两次修改均应保留
+    act(() => {
+      layoutRef.current?.setThemeConfig({ mode: 'dark' });
+      layoutRef.current?.setThemeConfig({ colorPrimary: '#00b96b' });
+    });
+
+    expect(layoutRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'dark',
+      siderTheme: 'dark',
+      colorPrimary: '#00b96b',
+    });
+    expect(onThemeConfigChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        mode: 'dark',
+        siderTheme: 'dark',
+        colorPrimary: '#00b96b',
+      })
+    );
+
+    // 重复点击当前已选中的主色圆点与已激活的外观模式按钮，不应重复触发回调
+    onThemeChange.mockClear();
+    onThemeConfigChange.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    fireEvent.click(screen.getByRole('button', { name: '暗黑' }));
+
+    expect(onThemeChange).not.toHaveBeenCalled();
+    expect(onThemeConfigChange).not.toHaveBeenCalled();
+  });
+
+  it('prioritizes mode="light" over siderTheme="dark" and keeps both React tab state and iframe DOM instance mounted across mode and compact toggles (M1/M4 regression)', () => {
+    const menus = createSampleMenus();
+    const m1Ref = createRef<PortalLayoutRef>();
+
+    // M1：mode='light' 与 siderTheme='dark' 同时传入时，左侧菜单栏仍为浅色且不允许暗色侧栏
+    const { container: m1Container, unmount: unmountM1 } = render(
+      <PortalLayout
+        ref={m1Ref}
+        menus={menus}
+        themeConfig={{ mode: 'light', siderTheme: 'dark' }}
+        initialMenuId="a-users"
+      />
+    );
+    expect(m1Container.querySelector('.portal_layout_theme_light')).not.toBeNull();
+    expect(m1Container.querySelector('.portal_layout_theme_dark')).toBeNull();
+    expect(m1Ref.current?.getThemeConfig()).toMatchObject({
+      mode: 'light',
+      siderTheme: 'light',
+    });
+    unmountM1();
+
+    // M4：非受控下实际完成 light -> dark -> light 与 compact 切换，全程保持 React 状态与 iframe DOM 实例不卸载
+    const layoutRef = createRef<PortalLayoutRef>();
+
+    const StatefulKeepAliveTab = () => {
+      const [count, setCount] = useState(0);
+      return (
+        <div>
+          <span data-testid="keepalive-count">{count}</span>
+          <button type="button" onClick={() => setCount((prev) => prev + 1)}>
+            递增保活计数
+          </button>
+        </div>
+      );
+    };
+
+    const { container } = render(
+      <PortalLayout
+        ref={layoutRef}
+        menus={menus}
+        defaultThemeConfig={{ mode: 'light' }}
+        initialMenuId="a-users"
+      />
+    );
+
+    const iframeBefore = container.querySelector('iframe[title="用户管理"]') as HTMLIFrameElement;
+    expect(iframeBefore).not.toBeNull();
+
+    act(() => {
+      layoutRef.current?.openTab({
+        key: 'keepalive-react',
+        label: '保活页签',
+        content: <StatefulKeepAliveTab />,
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '递增保活计数' }));
+    expect(screen.getByTestId('keepalive-count')).toHaveTextContent('1');
+
+    // light -> dark
+    act(() => {
+      layoutRef.current?.setThemeConfig({ mode: 'dark' });
+    });
+    expect(container.querySelector('.portal_layout_theme_dark')).not.toBeNull();
+    expect(container.querySelector('.portal_layout_theme_light')).toBeNull();
+    expect(layoutRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'dark',
+      siderTheme: 'dark',
+    });
+    expect(container.querySelector('iframe[title="用户管理"]')).toBe(iframeBefore);
+    expect(screen.getByTestId('keepalive-count')).toHaveTextContent('1');
+
+    // compact: false -> true
+    act(() => {
+      layoutRef.current?.setThemeConfig({ compact: true });
+    });
+    expect(layoutRef.current?.getThemeConfig().compact).toBe(true);
+
+    // dark -> light
+    act(() => {
+      layoutRef.current?.setThemeConfig({ mode: 'light' });
+    });
+    expect(container.querySelector('.portal_layout_theme_light')).not.toBeNull();
+    expect(container.querySelector('.portal_layout_theme_dark')).toBeNull();
+    expect(layoutRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'light',
+      siderTheme: 'light',
+    });
+
+    // compact: true -> false
+    act(() => {
+      layoutRef.current?.setThemeConfig({ compact: false });
+    });
+
+    const iframeAfter = container.querySelector('iframe[title="用户管理"]') as HTMLIFrameElement;
+    expect(iframeAfter).toBe(iframeBefore);
+    expect(screen.getByTestId('keepalive-count')).toHaveTextContent('1');
+  });
+
+  it('safely ignores explicit undefined fields in setThemeConfig patch while updating mode', () => {
+    const menus = createSampleMenus();
+    const layoutRef = createRef<PortalLayoutRef>();
+
+    const { container } = render(
+      <PortalLayout
+        ref={layoutRef}
+        menus={menus}
+        defaultThemeConfig={{
+          mode: 'light',
+          colorPrimary: '#00b96b',
+          compact: true,
+          borderRadius: 10,
+        }}
+      />
+    );
+
+    expect(() => {
+      act(() => {
+        layoutRef.current?.setThemeConfig({
+          mode: 'dark',
+          colorPrimary: undefined,
+          compact: undefined,
+          borderRadius: undefined,
+        });
+      });
+    }).not.toThrow();
+
+    expect(container.querySelector('.portal_layout_theme_dark')).not.toBeNull();
+    expect(layoutRef.current?.getThemeConfig()).toEqual({
+      mode: 'dark',
+      siderTheme: 'dark',
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    });
   });
 });

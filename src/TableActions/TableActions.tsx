@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EllipsisOutlined } from '@ant-design/icons';
 import { useConfig } from '../ConfigProvider';
 import { useResponsive } from '../Grid';
+import { useEzAppFeedback } from '../theme';
 import ActionButton from './ActionButton';
 import MobileActionSheet from './MobileActionSheet';
 import {
@@ -14,7 +15,7 @@ import {
   type ActionType,
   type ResolvedTableAction
 } from './actionUtils';
-import './TableActions.less';
+import { useTableActionsStyle } from './TableActions.styles';
 
 export type { ActionConfig, ActionType };
 
@@ -53,6 +54,8 @@ const TableActions: React.FC<TableActionsProps> = ({
 }) => {
   const { isMobile } = useResponsive();
   const config = useConfig();
+  const { hashId, cx } = useTableActionsStyle();
+  const feedback = useEzAppFeedback();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [measuredInlineCount, setMeasuredInlineCount] = useState<number | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -164,7 +167,7 @@ const TableActions: React.FC<TableActionsProps> = ({
 
   if (!isMobileView) {
     return (
-      <div className={`table-actions${className ? ' ' + className : ''}`}>
+      <div className={cx('table-actions', className, hashId)}>
         {actions.map((action, index) => {
           // 获取预设配置
           const preset = PRESET_ACTIONS[action.type];
@@ -217,7 +220,13 @@ const TableActions: React.FC<TableActionsProps> = ({
   return (
     <div
       ref={containerRef}
-      className={`table-actions table-actions--mobile${measuredInlineCount !== null ? ' table-actions--mobile-measured' : ''}${className ? ` ${className}` : ''}`}
+      className={cx(
+        'table-actions',
+        'table-actions--mobile',
+        measuredInlineCount !== null && 'table-actions--mobile-measured',
+        className,
+        hashId
+      )}
     >
       {shouldMeasure && (
         <div
@@ -257,7 +266,7 @@ const TableActions: React.FC<TableActionsProps> = ({
           className={`table-actions__mobile-btn${action.danger ? ' table-actions__mobile-btn--danger' : ''}${action.className ? ` ${action.className}` : ''}${action.disabled ? ' table-actions__mobile-btn--disabled' : ''}`}
           onClick={(e) => {
             e.stopPropagation();
-            void executeTableAction(action, record);
+            void executeTableAction(action, record, feedback);
           }}
         >
           <span className="table-actions__mobile-btn-icon" aria-hidden="true">
@@ -293,7 +302,7 @@ const TableActions: React.FC<TableActionsProps> = ({
         onClose={() => setSheetOpen(false)}
         onSelectAction={(action) => {
           setSheetOpen(false);
-          void executeTableAction(action, record);
+          void executeTableAction(action, record, feedback);
         }}
       />
     </div>

@@ -2,8 +2,9 @@ import React from 'react';
 import { Tooltip } from 'antd';
 import Auth from '../../Auth';
 import FeaturePoint from '../../FeaturePoint';
+import { useEzAppFeedback } from '../../theme';
 import { executeTableAction } from '../actionUtils';
-import './ActionButton.less';
+import { useActionButtonStyle } from './ActionButton.styles';
 
 export interface ActionButtonProps {
   /** 图标元素 */
@@ -78,18 +79,20 @@ const ActionButton: React.FC<ActionButtonProps> = ({
   placement = 'top',
   record
 }) => {
+  const { hashId, cx } = useActionButtonStyle();
+  const feedback = useEzAppFeedback();
 
   // 优先判断 isShow
   if (!isShow) {
     return null;
   }
 
-  const handleClick = () => executeTableAction({ disabled, confirm, onClick }, record);
+  const handleClick = () => executeTableAction({ disabled, confirm, onClick }, record, feedback);
 
   const button = (
     <Tooltip placement={placement} title={tooltip}>
       <span
-        className={`action-button ${className} ${disabled ? 'action-button-disabled' : ''}`}
+        className={cx('action-button', className, disabled && 'action-button-disabled', hashId)}
         onClick={handleClick}
         style={{ cursor: disabled ? 'not-allowed' : 'pointer' }}
       >

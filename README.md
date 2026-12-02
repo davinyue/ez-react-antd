@@ -108,7 +108,7 @@ function App() {
 
 ```tsx
 import { HomeOutlined, UserOutlined } from '@ant-design/icons';
-import { RemoteTable, RemoteSelect, AdminLayout } from 'ez-react-antd';
+import { RemoteTable, RemoteSelect, AppLayout } from 'ez-react-antd';
 
 // 远程表格
 <RemoteTable
@@ -125,8 +125,8 @@ import { RemoteTable, RemoteSelect, AdminLayout } from 'ez-react-antd';
   onChange={(value) => console.log(value)}
 />
 
-// 后台布局
-<AdminLayout
+// 应用布局
+<AppLayout
   appName="管理系统"
   menus={[
     { id: 'home', title: '首页', path: '/', icon: <HomeOutlined />, show: true },
@@ -136,7 +136,7 @@ import { RemoteTable, RemoteSelect, AdminLayout } from 'ez-react-antd';
   onLogout={handleLogout}
 >
   <YourContent />
-</AdminLayout>
+</AppLayout>
 ```
 
 ## 📚 组件文档
@@ -209,11 +209,11 @@ import { RemoteTable, RemoteSelect, AdminLayout } from 'ez-react-antd';
 </FeaturePoint>
 ```
 
-#### AdminLayout
+#### AppLayout
 
-后台管理系统布局组件，支持桌面端可折叠侧边栏、亮色/暗色主题切换、菜单权限过滤、自定义用户下拉菜单及移动端底部横向滑动导航（`MobileTabBar`）。
+应用布局组件（原 `AdminLayout`，根导出仍保留 `AdminLayout` 与 `AdminLayoutProp` 作为向后兼容的 `@deprecated` 别名），与 `PortalLayout` 保持视觉一致并内置全功能 Plan-C 主题切换器（支持主色快切、亮色/暗色/跟随系统模式、自定义主色、紧凑密度与圆角定制，浅色模式下侧边栏同步切换为浅色，以及桌面端可折叠侧边栏、菜单权限过滤、自定义用户下拉菜单和移动端底部横向滑动导航 `MobileTabBar`）。
 
-**Props:**
+**Props（`AppLayoutProps`）：**
 - `menus` - 菜单配置数组（`MenuDef[]`，字段包含 `id`、`title`、`path`、`icon`、`show`、`permission`、`role`、`childrens`、`parentId`）
 - `appName` - 系统名称（默认 `'System'`）
 - `appIcon` - 系统图标 URL（默认使用内置图标）
@@ -229,8 +229,9 @@ import { RemoteTable, RemoteSelect, AdminLayout } from 'ez-react-antd';
 
 ```tsx
 import { HomeOutlined, UserOutlined } from '@ant-design/icons';
+import { AppLayout } from 'ez-react-antd';
 
-<AdminLayout
+<AppLayout
   appName="ERP系统"
   appIcon="/logo.png"
   menus={[
@@ -241,7 +242,7 @@ import { HomeOutlined, UserOutlined } from '@ant-design/icons';
   onLogout={() => logout()}
 >
   <Routes />
-</AdminLayout>
+</AppLayout>
 ```
 
 ---

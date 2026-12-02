@@ -16,7 +16,7 @@ export { default as RemoteModalSelect } from './RemoteModalSelect';
 export { default as ErrorNotification } from './ErrorNotification';
 export { default as IconSelect } from './IconSelect';
 export { default as IconShow } from './IconSelect/IconShow';
-export { default as AdminLayout } from './AdminLayout';
+export { default as AppLayout, AdminLayout } from './AppLayout';
 export {
     default as PortalLayout,
     PORTAL_LAYOUT_CONSTANTS,
@@ -56,6 +56,16 @@ export { default as ModalAvatar } from './ModalAvatar';
 export { default as TableActions } from './TableActions';
 export { default as Auth } from './Auth';
 export { default as FeaturePoint } from './FeaturePoint';
+export {
+    createEzStyle,
+    useEzToken,
+    useEzAppFeedback,
+    joinClassNames,
+    withAlpha,
+    mixColors,
+    isDarkThemeToken,
+    isDarkColor,
+} from './theme';
 
 // 类型导出
 export type { WidthType, GridProp, UseResponsiveResult } from './Grid';
@@ -72,9 +82,21 @@ export type { RemoteTableSelectProp } from './RemoteTableSelect';
 export type { RemoteModalSelectProp } from './RemoteModalSelect';
 export type { IconSelectProps } from './IconSelect';
 export type { IconShowProps } from './IconSelect/IconShow';
-export type { AdminLayoutProp, MenuDef, HeaderUserMenuItem } from './AdminLayout';
+export type {
+    AppLayoutProps,
+    AdminLayoutProp,
+    MenuDef,
+    HeaderUserMenuItem,
+    LayoutTheme,
+    LayoutThemeMode,
+    LayoutThemeColorPreset,
+    LayoutThemeConfig,
+} from './AppLayout';
 export type {
     PortalTheme,
+    PortalThemeMode,
+    PortalThemeColorPreset,
+    PortalThemeConfig,
     PortalMenuOpenType,
     PortalMenuType,
     PortalMenuItem,
@@ -107,6 +129,12 @@ export type { WithRouteProps } from './hoc/withRoute';
 export type { WithAuthProps } from './hoc/withAuth';
 export type { WithReduxProps } from './hoc/withRedux';
 export type { WithEzAntdConfigProps } from './hoc/withEzAntdConfig';
+export type {
+    EzStyleContext,
+    CreateEzStyleOptions,
+    UseEzStyleResult,
+    EzAppFeedback,
+} from './theme';
 
 // 重新导出 antd 常用类型,确保类型一致性
 export type { TableColumnsType as ColumnsType, TableColumnType as ColumnType, TableProps } from 'antd';

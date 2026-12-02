@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { ResolvedTableAction } from '../actionUtils';
-import './MobileActionSheet.less';
+import { useMobileActionSheetStyle } from './MobileActionSheet.styles';
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -39,6 +39,7 @@ const MobileActionSheet: React.FC<MobileActionSheetProps> = ({
   onClose,
   onSelectAction
 }) => {
+  const { hashId, cx } = useMobileActionSheetStyle();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
 
@@ -121,7 +122,7 @@ const MobileActionSheet: React.FC<MobileActionSheetProps> = ({
 
   return createPortal(
     <div
-      className={`table-actions-sheet${className ? ` ${className}` : ''}`}
+      className={cx('table-actions-sheet', className, hashId)}
       role="dialog"
       aria-modal="true"
       aria-label={title}

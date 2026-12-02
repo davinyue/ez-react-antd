@@ -1,11 +1,12 @@
 import React from 'react';
-import { Button, ConfigProvider as AntdConfigProvider, message } from 'antd';
+import { Button, ConfigProvider as AntdConfigProvider } from 'antd';
 import RemoteTable, { RemoteTableProp } from '../RemoteTable';
 import compare from '../utils/compare';
 import SearchBar from '../SearchBar';
 import Drawer from '../Drawer';
 import Grid from '../Grid';
-import './DrawerRemoteTableSelect.less';
+import { joinClassNames, useEzAppFeedback, type EzAppFeedback } from '../theme';
+import { useDrawerRemoteTableSelectStyle } from './DrawerRemoteTableSelect.styles';
 
 /**
  * 抽屉式远程表格选择组件属性接口
@@ -31,6 +32,8 @@ export interface RemoteTableSelectProp extends RemoteTableProp {
   width?: number | string | undefined;
   /** 抽屉标题 */
   title?: string | undefined;
+  /** 抽屉外层自定义类名 */
+  rootClassName?: string;
   /**
    * 搜索按钮点击回调
    * @param formValue 表单值
@@ -39,6 +42,14 @@ export interface RemoteTableSelectProp extends RemoteTableProp {
   onSearch?: (formValue: any) => any;
   /** 确认时是否返回原始数据对象，false 则返回主键值 */
   returnSourceData?: boolean;
+}
+
+/** 内部抽屉选择组件属性（含样式作用域与反馈实例） */
+interface DrawerRemoteTableSelectInnerProps extends RemoteTableSelectProp {
+  /** 主题样式作用域类名 */
+  styleHashId?: string;
+  /** 动态主题反馈实例 */
+  feedback: EzAppFeedback;
 }
 
 /**
@@ -54,10 +65,13 @@ export interface RemoteTableSelectState {
 }
 
 /**
- * 抽屉式远程表格选择组件
+ * 抽屉式远程表格选择组件内部实现
  * 在抽屉中展示可选择的远程数据表格，支持单选/多选、搜索、分页等功能
  */
-class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, RemoteTableSelectState> {
+class RemoteTableSelectInner extends React.Component<
+  DrawerRemoteTableSelectInnerProps,
+  RemoteTableSelectState
+> {
   /** 主键到行数据的映射表，用于快速查找完整行数据 */
   keyMapRow: { [key: string]: any };
 
@@ -66,11 +80,11 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
     primaryKey: 'id',
     limit: Number.MAX_VALUE,
     open: false,
-    onClose: () => { },
+    onClose: () => {},
     returnSourceData: false,
   };
 
-  constructor(props: RemoteTableSelectProp) {
+  constructor(props: DrawerRemoteTableSelectInnerProps) {
     super(props);
     const initialIsMobile =
       typeof window !== 'undefined' &&
@@ -209,7 +223,7 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
       return;
     }
     if (this.state.selectedRowTempKeys.length > this.props.limit!) {
-      message.error(`最多只能选择${this.props.limit}条`);
+      this.props.feedback.message.error(`最多只能选择${this.props.limit}条`);
       return;
     }
     this.setState({
@@ -258,7 +272,7 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
     this.handleDefafultValue();
   }
 
-  componentDidUpdate(prevProps: RemoteTableSelectProp) {
+  componentDidUpdate(prevProps: DrawerRemoteTableSelectInnerProps) {
     const value = this.props.value;
     const openedNow = !prevProps.open && Boolean(this.props.open);
     if (openedNow || !compare(prevProps.value, value)) {
@@ -268,9 +282,12 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
 
   render() {
     const { selectedRowTempKeys, isMobile } = this.state;
-    const { disabled, limit } = this.props;
-    const tableProps = { ...this.props };
+    const { disabled, limit, styleHashId, rootClassName } = this.props;
+    const tableProps: Partial<DrawerRemoteTableSelectInnerProps> = { ...this.props };
     delete tableProps.children;
+    delete tableProps.styleHashId;
+    delete tableProps.feedback;
+    delete tableProps.rootClassName;
 
     const drawerClassName = [
       'drawer-remote-table-select',
@@ -278,6 +295,7 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
     ]
       .filter(Boolean)
       .join(' ');
+    const mergedRootClassName = joinClassNames(styleHashId, rootClassName) || undefined;
 
     const selectedCount = selectedRowTempKeys.length;
 
@@ -285,17 +303,22 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
       <>
         <Grid onChange={this.handleGridChange} />
         <Drawer
+          rootClassName={mergedRootClassName}
           className={drawerClassName}
           title={this.props.title}
           destroyOnHidden
           open={this.props.open}
           onClose={this.handleDrawerClose}
           width={isMobile ? '100%' : this.props.width}
-          footer={(
+          footer={
             <div className="drawer-remote-table-select__footer">
               <div className="drawer-remote-table-select__footer-summary">
                 <span>
-                  已选 <strong className="drawer-remote-table-select__footer-count">{selectedCount}</strong> 项
+                  已选{' '}
+                  <strong className="drawer-remote-table-select__footer-count">
+                    {selectedCount}
+                  </strong>{' '}
+                  项
                 </span>
                 {selectedCount > 0 && !disabled && (
                   <Button
@@ -318,7 +341,7 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
                 </Button>
               </div>
             </div>
-          )}
+          }
         >
           <div className="drawer-remote-table-select__body">
             <SearchBar
@@ -331,7 +354,7 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
               {this.props.children}
             </SearchBar>
             <RemoteTable
-              {...tableProps}
+              {...(tableProps as RemoteTableProp)}
               rowSelection={{
                 fixed: true,
                 type: limit === 1 ? 'radio' : 'checkbox',
@@ -349,17 +372,24 @@ class RemoteTableSelectInner extends React.Component<RemoteTableSelectProp, Remo
 }
 
 /**
- * 抽屉式远程表格选择组件入口，合并组件属性与 Ant Design 表单禁用状态
+ * 抽屉式远程表格选择组件入口，合并组件属性与 Ant Design 表单禁用状态并接入主题样式与反馈能力
  * @param props 抽屉式远程表格选择组件属性
  * @returns 抽屉式远程表格选择组件
  */
 function RemoteTableSelect(props: RemoteTableSelectProp) {
   const { componentDisabled } = AntdConfigProvider.useConfig();
   const disabled = props.disabled ?? componentDisabled;
+  const { hashId } = useDrawerRemoteTableSelectStyle();
+  const feedback = useEzAppFeedback();
 
   return (
     <AntdConfigProvider componentDisabled={disabled}>
-      <RemoteTableSelectInner {...props} disabled={disabled} />
+      <RemoteTableSelectInner
+        {...props}
+        disabled={disabled}
+        styleHashId={hashId}
+        feedback={feedback}
+      />
     </AntdConfigProvider>
   );
 }

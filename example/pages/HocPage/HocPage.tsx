@@ -34,7 +34,7 @@ class RouteClassDemoInner extends React.Component<RouteClassDemoProps> {
           <Descriptions.Item label="组件标题">{label}</Descriptions.Item>
           <Descriptions.Item label="location.pathname">{location.pathname}</Descriptions.Item>
           <Descriptions.Item label="searchParams.get('demoTab')">
-            <Tag color="blue">{currentTab}</Tag>
+            <Tag color="processing">{currentTab}</Tag>
           </Descriptions.Item>
         </Descriptions>
         <Space wrap>

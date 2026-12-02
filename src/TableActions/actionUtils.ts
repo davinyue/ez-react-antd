@@ -17,6 +17,7 @@ import {
   type EzAntdConfig
 } from '../ConfigProvider';
 import type { ActionButtonProps } from './ActionButton';
+import type { EzAppFeedback } from '../theme';
 
 /**
  * 表格操作类型
@@ -373,20 +374,25 @@ export function calculateAdaptiveInlineCount(
  *
  * @param action 操作执行所需的配置片段
  * @param record 当前行记录数据
+ * @param feedback 可选动态主题反馈 API 集合，未传时回退静态 Modal 与 message
  */
 export async function executeTableAction(
   action: Pick<ActionButtonProps, 'disabled' | 'confirm' | 'onClick'>,
-  record?: any
+  record?: any,
+  feedback?: Pick<EzAppFeedback, 'message' | 'modal'>
 ): Promise<void> {
   if (action.disabled) {
     return;
   }
 
+  const modalApi = feedback?.modal ?? Modal;
+  const messageApi = feedback?.message ?? message;
+
   // 如果需要确认
   if (action.confirm) {
     const confirmConfig = typeof action.confirm === 'boolean' ? {} : action.confirm;
 
-    Modal.confirm({
+    modalApi.confirm({
       title: confirmConfig.title || '确认操作?',
       icon: React.createElement(ExclamationCircleOutlined),
       content: confirmConfig.content || '请确认是否继续',
@@ -398,7 +404,7 @@ export async function executeTableAction(
           await action.onClick(record);
         } catch (error) {
           console.error('操作失败:', error);
-          message.error('操作失败');
+          messageApi.error('操作失败');
         }
       }
     });
@@ -410,6 +416,6 @@ export async function executeTableAction(
     await action.onClick(record);
   } catch (error) {
     console.error('操作失败:', error);
-    message.error('操作失败');
+    messageApi.error('操作失败');
   }
 }
