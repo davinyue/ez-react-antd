@@ -7,7 +7,9 @@ import {
   EZ_THEME_SYNC_MESSAGE_TYPE,
   EZ_THEME_SYNC_REQUEST_TYPE,
   EZ_THEME_SYNC_STORAGE_KEY,
+  readPersistedLayoutTheme,
   readSyncedLayoutTheme,
+  writeSyncedLayoutTheme,
 } from '../ThemeSwitcher';
 import PortalLayout from './PortalLayout';
 import type { PortalLayoutRef, PortalMenuItem, PortalTabItem } from './types';
@@ -1462,6 +1464,9 @@ describe('PortalLayout', () => {
       })),
     });
 
+    // 清除前段非受控切换持久化的缓存，避免干扰 mode='system' 初始模式验证
+    window.localStorage.clear();
+
     const systemRef = createRef<PortalLayoutRef>();
     const { container: systemContainer } = render(
       <PortalLayout
@@ -1911,42 +1916,113 @@ describe('PortalLayout', () => {
     expect(sameOriginChild.postMessage).not.toHaveBeenCalled();
   });
 
-  it('disables storage write, iframe broadcast, and handshake reply when syncThemeToIframe={false}', () => {
+  it('handles syncThemeToIframe={false} cleanly with persistTheme={false} and default persistTheme={true}', () => {
     const menus = createSampleMenus();
-    const { container } = render(
-      <PortalLayout menus={menus} initialMenuId="a-users" syncThemeToIframe={false} />,
+
+    // 1. syncThemeToIframe={false} + persistTheme={false}：既不写 localStorage，也不广播 postMessage 与回复握手
+    const { container: disabledAllContainer, unmount: unmountDisabledAll } = render(
+      <PortalLayout
+        menus={menus}
+        initialMenuId="a-users"
+        syncThemeToIframe={false}
+        persistTheme={false}
+      />,
     );
 
     expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBeNull();
 
-    const iframe = container.querySelector('iframe[title="用户管理"]') as HTMLIFrameElement;
-    const iframePostMessage = vi.fn();
-    Object.defineProperty(iframe, 'contentWindow', {
+    const iframeNoPersist = disabledAllContainer.querySelector('iframe[title="用户管理"]') as HTMLIFrameElement;
+    const iframeNoPersistPostMessage = vi.fn();
+    Object.defineProperty(iframeNoPersist, 'contentWindow', {
       configurable: true,
-      value: { postMessage: iframePostMessage },
+      value: { postMessage: iframeNoPersistPostMessage },
     });
-    fireEvent.load(iframe);
+    fireEvent.load(iframeNoPersist);
 
-    const childWindow = { postMessage: vi.fn(), closed: false };
-    const handshakeEvent = new MessageEvent('message', {
+    const childWindowNoPersist = { postMessage: vi.fn(), closed: false };
+    const handshakeNoPersist = new MessageEvent('message', {
       origin: window.location.origin,
       data: {
         type: EZ_THEME_SYNC_REQUEST_TYPE,
         storageKey: EZ_THEME_SYNC_STORAGE_KEY,
       },
     });
-    Object.defineProperty(handshakeEvent, 'source', {
+    Object.defineProperty(handshakeNoPersist, 'source', {
       configurable: true,
-      value: childWindow,
+      value: childWindowNoPersist,
     });
-    window.dispatchEvent(handshakeEvent);
+    window.dispatchEvent(handshakeNoPersist);
 
     fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
     fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
 
     expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBeNull();
-    expect(iframePostMessage).not.toHaveBeenCalled();
-    expect(childWindow.postMessage).not.toHaveBeenCalled();
+    expect(iframeNoPersistPostMessage).not.toHaveBeenCalled();
+    expect(childWindowNoPersist.postMessage).not.toHaveBeenCalled();
+    unmountDisabledAll();
+
+    // 2. syncThemeToIframe={false} + 默认 persistTheme={true}：不广播 postMessage 与回复握手，但本地切换仍写入 localStorage 并在重挂时恢复
+    const { container: persistOnlyContainer, unmount: unmountPersistOnly } = render(
+      <PortalLayout menus={menus} initialMenuId="a-users" syncThemeToIframe={false} />,
+    );
+
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBeNull();
+
+    const iframePersistOnly = persistOnlyContainer.querySelector('iframe[title="用户管理"]') as HTMLIFrameElement;
+    const iframePersistOnlyPostMessage = vi.fn();
+    Object.defineProperty(iframePersistOnly, 'contentWindow', {
+      configurable: true,
+      value: { postMessage: iframePersistOnlyPostMessage },
+    });
+    fireEvent.load(iframePersistOnly);
+
+    const childWindowPersistOnly = { postMessage: vi.fn(), closed: false };
+    const handshakePersistOnly = new MessageEvent('message', {
+      origin: window.location.origin,
+      data: {
+        type: EZ_THEME_SYNC_REQUEST_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+      },
+    });
+    Object.defineProperty(handshakePersistOnly, 'source', {
+      configurable: true,
+      value: childWindowPersistOnly,
+    });
+    window.dispatchEvent(handshakePersistOnly);
+
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
+
+    expect(iframePersistOnlyPostMessage).not.toHaveBeenCalled();
+    expect(childWindowPersistOnly.postMessage).not.toHaveBeenCalled();
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual({
+      mode: 'dark',
+      siderTheme: 'dark',
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: false,
+      borderRadius: 6,
+    });
+    unmountPersistOnly();
+
+    const remountRef = createRef<PortalLayoutRef>();
+    const { container: remountContainer } = render(
+      <PortalLayout
+        ref={remountRef}
+        menus={menus}
+        initialMenuId="a-users"
+        syncThemeToIframe={false}
+      />,
+    );
+
+    expect(remountContainer.querySelector('.portal_layout_theme_dark')).not.toBeNull();
+    expect(remountRef.current?.getThemeConfig()).toEqual({
+      mode: 'dark',
+      siderTheme: 'dark',
+      colorPrimary: '#00b96b',
+      compact: false,
+      borderRadius: 6,
+    });
   });
 
   it('isolates both localStorage and postMessage channel when custom themeStorageKey is specified', () => {
@@ -2103,5 +2179,308 @@ describe('PortalLayout', () => {
       }),
       window.location.origin,
     );
+  });
+
+  it('persists theme by default (persistTheme={true}), restores on remount without resetting storage, and replies dark theme to iframe handshake', () => {
+    const menus = createSampleMenus();
+    const { unmount } = render(<PortalLayout menus={menus} initialMenuId="a-users" />);
+
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    fireEvent.click(screen.getByRole('button', { name: '紧凑' }));
+    fireEvent.click(screen.getByRole('button', { name: '10' }));
+
+    const expectedPersistedPayload = {
+      mode: 'dark',
+      siderTheme: 'dark',
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    };
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(expectedPersistedPayload);
+    unmount();
+
+    const remountRef = createRef<PortalLayoutRef>();
+    const { container: remountContainer } = render(
+      <PortalLayout ref={remountRef} menus={menus} initialMenuId="a-users" />,
+    );
+
+    // 自动恢复为暗黑 + #00b96b + 紧凑 + 圆角 10，且挂载时不会把 localStorage 覆盖回浅色
+    expect(remountContainer.querySelector('.portal_layout_theme_dark')).not.toBeNull();
+    expect(remountContainer.querySelector('.portal_layout_theme_light')).toBeNull();
+    expect(remountRef.current?.getThemeConfig()).toEqual({
+      mode: 'dark',
+      siderTheme: 'dark',
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    });
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(expectedPersistedPayload);
+    expect(readSyncedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(expectedPersistedPayload);
+
+    // 新挂载同源 iframe 握手会收到暗黑 + #00b96b + 紧凑 + 圆角 10
+    const childWindow = { postMessage: vi.fn(), closed: false };
+    const handshakeEvent = new MessageEvent('message', {
+      origin: window.location.origin,
+      data: {
+        type: EZ_THEME_SYNC_REQUEST_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+      },
+    });
+    Object.defineProperty(handshakeEvent, 'source', {
+      configurable: true,
+      value: childWindow,
+    });
+    window.dispatchEvent(handshakeEvent);
+
+    expect(childWindow.postMessage).toHaveBeenCalledTimes(1);
+    expect(childWindow.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: EZ_THEME_SYNC_MESSAGE_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+        payload: expectedPersistedPayload,
+      }),
+      window.location.origin,
+    );
+  });
+
+  it('does not lock subsequent outer dark PortalLayout to light via transient mirror written by un-interacted default mount', () => {
+    const menus = createSampleMenus();
+
+    // 挂载未交互的默认 PortalLayout 后卸载（仅写入 persisted: false 瞬时镜像）
+    const { unmount } = render(<PortalLayout menus={menus} />);
+    expect(readSyncedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)?.mode).toBe('light');
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toBeNull();
+    unmount();
+
+    // 在暗黑外层 AntdConfigProvider 下挂载新 PortalLayout，应正确继承外层暗黑主题
+    const darkOuterRef = createRef<PortalLayoutRef>();
+    const { container } = render(
+      <AntdConfigProvider theme={{ algorithm: antdTheme.darkAlgorithm }}>
+        <PortalLayout ref={darkOuterRef} menus={menus} />
+      </AntdConfigProvider>,
+    );
+
+    expect(container.querySelector('.portal_layout_theme_dark')).not.toBeNull();
+    expect(container.querySelector('.portal_layout_theme_light')).toBeNull();
+    expect(darkOuterRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'dark',
+      siderTheme: 'dark',
+    });
+  });
+
+  it('does not restore persisted localStorage theme or overwrite it on toggle when persistTheme={false}', () => {
+    const menus = createSampleMenus();
+    const prePersistedDark = {
+      mode: 'dark' as const,
+      siderTheme: 'dark' as const,
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    };
+    writeSyncedLayoutTheme(prePersistedDark);
+    const rawBefore = window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY);
+
+    const noPersistRef = createRef<PortalLayoutRef>();
+    const { container } = render(
+      <PortalLayout
+        ref={noPersistRef}
+        menus={menus}
+        persistTheme={false}
+        syncThemeToIframe={false}
+      />,
+    );
+
+    // 不恢复缓存中的暗黑主题，保持默认浅色
+    expect(container.querySelector('.portal_layout_theme_light')).not.toBeNull();
+    expect(container.querySelector('.portal_layout_theme_dark')).toBeNull();
+    expect(noPersistRef.current?.getThemeConfig()).toEqual({
+      mode: 'light',
+      siderTheme: 'light',
+      colorPrimary: '#1677ff',
+      compact: false,
+      borderRadius: 6,
+    });
+
+    // 本地切换后 UI 改变，但不改写 localStorage
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为火山橙' }));
+    expect(container.querySelector('.portal_layout_theme_dark')).not.toBeNull();
+    expect(noPersistRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'dark',
+      siderTheme: 'dark',
+      colorPrimary: '#fa541c',
+    });
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBe(rawBefore);
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(prePersistedDark);
+  });
+
+  it('does not overwrite existing persisted dark cache on controlled themeConfig mount or prop updates even with default syncThemeToIframe={true}', () => {
+    const menus = createSampleMenus();
+    const prePersistedDark = {
+      mode: 'dark' as const,
+      siderTheme: 'dark' as const,
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    };
+    writeSyncedLayoutTheme(prePersistedDark);
+    const rawBefore = window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY);
+
+    const controlledRef = createRef<PortalLayoutRef>();
+    const { container, rerender } = render(
+      <PortalLayout
+        ref={controlledRef}
+        menus={menus}
+        themeConfig={{ mode: 'light', colorPrimary: '#722ed1' }}
+      />,
+    );
+
+    expect(container.querySelector('.portal_layout_theme_light')).not.toBeNull();
+    expect(controlledRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'light',
+      colorPrimary: '#722ed1',
+    });
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBe(rawBefore);
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(prePersistedDark);
+
+    // 后续受控 prop 变化同样不会把受控值写回覆盖既有持久化缓存
+    rerender(
+      <PortalLayout
+        ref={controlledRef}
+        menus={menus}
+        themeConfig={{ mode: 'light', colorPrimary: '#fa541c', compact: true, borderRadius: 4 }}
+      />,
+    );
+
+    expect(controlledRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'light',
+      colorPrimary: '#fa541c',
+      compact: true,
+      borderRadius: 4,
+    });
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBe(rawBefore);
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(prePersistedDark);
+  });
+
+  it('keeps existing persisted dark cache intact when persistTheme={false} with default syncThemeToIframe={true} and still replies current theme on iframe handshake', () => {
+    const menus = createSampleMenus();
+    const prePersistedDark = {
+      mode: 'dark' as const,
+      siderTheme: 'dark' as const,
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    };
+    writeSyncedLayoutTheme(prePersistedDark);
+    const rawBefore = window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY);
+
+    const sandboxRef = createRef<PortalLayoutRef>();
+    const { container } = render(
+      <PortalLayout ref={sandboxRef} menus={menus} persistTheme={false} />,
+    );
+
+    expect(container.querySelector('.portal_layout_theme_light')).not.toBeNull();
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBe(rawBefore);
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(prePersistedDark);
+
+    // 点击切换沙箱主题后，既有持久化暗黑缓存依然不被销毁
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为火山橙' }));
+    expect(sandboxRef.current?.getThemeConfig()).toMatchObject({
+      mode: 'dark',
+      colorPrimary: '#fa541c',
+    });
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBe(rawBefore);
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(prePersistedDark);
+
+    // 子 iframe 握手仍能收到当前沙箱实例的主题
+    const childWindow = { postMessage: vi.fn(), closed: false };
+    const handshakeEvent = new MessageEvent('message', {
+      origin: window.location.origin,
+      data: {
+        type: EZ_THEME_SYNC_REQUEST_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+      },
+    });
+    Object.defineProperty(handshakeEvent, 'source', {
+      configurable: true,
+      value: childWindow,
+    });
+    window.dispatchEvent(handshakeEvent);
+
+    expect(childWindow.postMessage).toHaveBeenCalledTimes(1);
+    expect(childWindow.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: EZ_THEME_SYNC_MESSAGE_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+        payload: {
+          mode: 'dark',
+          siderTheme: 'dark',
+          resolvedDark: true,
+          colorPrimary: '#fa541c',
+          compact: false,
+          borderRadius: 6,
+        },
+      }),
+      window.location.origin,
+    );
+  });
+
+  it('reloads persisted theme from new channel on runtime themeStorageKey switch without overwriting channel-B with channel-A', () => {
+    const menus = createSampleMenus();
+    const channelADark = {
+      mode: 'dark' as const,
+      siderTheme: 'dark' as const,
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    };
+    const channelBLight = {
+      mode: 'light' as const,
+      siderTheme: 'light' as const,
+      resolvedDark: false,
+      colorPrimary: '#722ed1',
+      compact: false,
+      borderRadius: 4,
+    };
+
+    writeSyncedLayoutTheme(channelADark, 'channel-A');
+    writeSyncedLayoutTheme(channelBLight, 'channel-B');
+
+    const layoutRef = createRef<PortalLayoutRef>();
+    const { container, rerender } = render(
+      <PortalLayout ref={layoutRef} menus={menus} themeStorageKey="channel-A" />,
+    );
+
+    expect(container.querySelector('.portal_layout_theme_dark')).not.toBeNull();
+    expect(layoutRef.current?.getThemeConfig()).toEqual({
+      mode: 'dark',
+      siderTheme: 'dark',
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    });
+
+    // 运行期切换至 channel-B，应从 channel-B 重新加载浅色 #722ed1，绝不将 channel-A 暗黑跨通道覆写到 channel-B
+    rerender(<PortalLayout ref={layoutRef} menus={menus} themeStorageKey="channel-B" />);
+
+    expect(container.querySelector('.portal_layout_theme_light')).not.toBeNull();
+    expect(container.querySelector('.portal_layout_theme_dark')).toBeNull();
+    expect(layoutRef.current?.getThemeConfig()).toEqual({
+      mode: 'light',
+      siderTheme: 'light',
+      colorPrimary: '#722ed1',
+      compact: false,
+      borderRadius: 4,
+    });
+    expect(readPersistedLayoutTheme('channel-B')).toEqual(channelBLight);
+    expect(readPersistedLayoutTheme('channel-A')).toEqual(channelADark);
   });
 });

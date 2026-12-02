@@ -11,6 +11,13 @@ import { ConfigProvider as AntdConfigProvider, theme as antdTheme } from 'antd';
 import type { ThemeConfig } from 'antd';
 import { parseColorToRgba, useEzToken } from '../theme';
 import { DEFAULT_LAYOUT_THEME_CONFIG, LAYOUT_THEME, LAYOUT_THEME_MODE } from './constants';
+import {
+  EZ_THEME_SYNC_STORAGE_KEY,
+  createLayoutThemeSyncPayload,
+  readPersistedLayoutTheme,
+  writeSyncedLayoutTheme,
+  type LayoutThemeSyncPayload,
+} from './themeSync';
 import type {
   LayoutTheme,
   LayoutThemeConfig,
@@ -101,6 +108,85 @@ function includesAntdAlgorithm(
   return Array.isArray(algorithm) ? algorithm.includes(target) : algorithm === target;
 }
 
+/** 判断一组 theme / themeConfig 是否显式配置了任意主题维度 */
+function hasExplicitThemeConfig(
+  theme?: LayoutTheme,
+  themeConfig?: LayoutThemeConfig,
+): boolean {
+  return Boolean(
+    theme !== undefined
+    || (themeConfig
+      && (themeConfig.mode !== undefined
+        || themeConfig.siderTheme !== undefined
+        || themeConfig.colorPrimary !== undefined
+        || themeConfig.compact !== undefined
+        || themeConfig.borderRadius !== undefined)),
+  );
+}
+
+/** 结合本地持久化记录与非受控默认配置构造初始覆盖态 */
+function computeInitialThemeOverrides(
+  persistedTheme: LayoutThemeSyncPayload | null,
+  defaultThemeConfig?: LayoutThemeConfig,
+  defaultTheme?: LayoutTheme,
+): LayoutThemeConfig {
+  if (persistedTheme) {
+    return {
+      mode: persistedTheme.mode,
+      siderTheme: persistedTheme.siderTheme,
+      colorPrimary: persistedTheme.colorPrimary,
+      compact: persistedTheme.compact,
+      borderRadius: persistedTheme.borderRadius,
+    };
+  }
+  const initialDefaultMode =
+    defaultThemeConfig?.mode
+    ?? siderThemeToMode(defaultThemeConfig?.siderTheme)
+    ?? siderThemeToMode(defaultTheme);
+  return {
+    ...(defaultThemeConfig ?? {}),
+    ...(initialDefaultMode !== undefined
+      ? {
+          mode: initialDefaultMode,
+          siderTheme:
+            initialDefaultMode === LAYOUT_THEME_MODE.DARK
+              ? LAYOUT_THEME.DARK
+              : LAYOUT_THEME.LIGHT,
+        }
+      : {}),
+  };
+}
+
+/** 布局内部非受控主题与持久化追踪状态 */
+interface InternalLayoutThemeState {
+  overrides: LayoutThemeConfig;
+  hasActivatedInternalProvider: boolean;
+  hasPersistedTheme: boolean;
+  hasCustomPrimaryOverride: boolean;
+}
+
+/** 结合本地持久化记录与非受控默认配置构造初始内部主题状态 */
+function createInternalThemeState(
+  persistedTheme: LayoutThemeSyncPayload | null,
+  defaultThemeConfig: LayoutThemeConfig | undefined,
+  defaultTheme: LayoutTheme | undefined,
+  outerPrimary: string,
+): InternalLayoutThemeState {
+  return {
+    overrides: computeInitialThemeOverrides(persistedTheme, defaultThemeConfig, defaultTheme),
+    hasActivatedInternalProvider: Boolean(
+      persistedTheme !== null || hasExplicitThemeConfig(defaultTheme, defaultThemeConfig),
+    ),
+    hasPersistedTheme: Boolean(persistedTheme !== null),
+    hasCustomPrimaryOverride: Boolean(
+      defaultThemeConfig?.colorPrimary !== undefined
+      || (persistedTheme !== null
+        && normalizeComparableColor(persistedTheme.colorPrimary)
+          !== normalizeComparableColor(outerPrimary)),
+    ),
+  };
+}
+
 /**
  * 布局通用主题状态与 Ant Design ConfigProvider 联动 Hook
  *
@@ -123,6 +209,8 @@ export function useLayoutTheme(options: UseLayoutThemeOptions = {}): UseLayoutTh
     defaultThemeConfig,
     onThemeConfigChange,
     applyThemeToProvider = true,
+    persistTheme = true,
+    themeStorageKey = EZ_THEME_SYNC_STORAGE_KEY,
   } = options;
 
   const { token: outerToken, isDark: outerIsDark } = useEzToken();
@@ -130,51 +218,6 @@ export function useLayoutTheme(options: UseLayoutThemeOptions = {}): UseLayoutTh
   const outerThemeConfig: ThemeConfig | undefined = outerAntdConfig?.theme;
   const outerSeedToken = outerThemeConfig?.token;
   const systemDark = useSystemDarkMode();
-
-  const initialDefaultMode =
-    defaultThemeConfig?.mode
-    ?? siderThemeToMode(defaultThemeConfig?.siderTheme)
-    ?? siderThemeToMode(defaultTheme);
-
-  const [internalThemeOverrides, setInternalThemeOverrides] = useState<LayoutThemeConfig>(() => ({
-    ...(defaultThemeConfig ?? {}),
-    ...(initialDefaultMode !== undefined
-      ? {
-          mode: initialDefaultMode,
-          siderTheme:
-            initialDefaultMode === LAYOUT_THEME_MODE.DARK
-              ? LAYOUT_THEME.DARK
-              : LAYOUT_THEME.LIGHT,
-        }
-      : {}),
-  }));
-
-  const [hasActivatedInternalProvider, setHasActivatedInternalProvider] = useState<boolean>(() =>
-    Boolean(
-      defaultTheme !== undefined
-      || (defaultThemeConfig
-        && (defaultThemeConfig.mode !== undefined
-          || defaultThemeConfig.siderTheme !== undefined
-          || defaultThemeConfig.colorPrimary !== undefined
-          || defaultThemeConfig.compact !== undefined
-          || defaultThemeConfig.borderRadius !== undefined)),
-    ),
-  );
-
-  // 记录用户是否显式改动过 colorPrimary（用于保留外层独立定制的 colorInfo / colorLink）
-  const [hasCustomPrimaryOverride, setHasCustomPrimaryOverride] = useState<boolean>(() =>
-    Boolean(defaultThemeConfig?.colorPrimary !== undefined),
-  );
-
-  const hasControlledGlobalTheme = Boolean(
-    controlledTheme !== undefined
-    || (controlledThemeConfig
-      && (controlledThemeConfig.mode !== undefined
-        || controlledThemeConfig.siderTheme !== undefined
-        || controlledThemeConfig.colorPrimary !== undefined
-        || controlledThemeConfig.compact !== undefined
-        || controlledThemeConfig.borderRadius !== undefined)),
-  );
 
   const outerHasCompactAlgorithm = includesAntdAlgorithm(
     outerThemeConfig?.algorithm,
@@ -184,7 +227,6 @@ export function useLayoutTheme(options: UseLayoutThemeOptions = {}): UseLayoutTh
     outerThemeConfig?.algorithm
     && (!Array.isArray(outerThemeConfig.algorithm) || outerThemeConfig.algorithm.length > 0),
   );
-
   const defaultSeedPrimary =
     antdTheme?.defaultSeed?.colorPrimary || DEFAULT_LAYOUT_THEME_CONFIG.colorPrimary;
 
@@ -218,6 +260,91 @@ export function useLayoutTheme(options: UseLayoutThemeOptions = {}): UseLayoutTh
       outerToken.controlHeight,
     ],
   );
+
+  const [internalState, setInternalState] = useState<InternalLayoutThemeState>(() =>
+    createInternalThemeState(
+      persistTheme ? readPersistedLayoutTheme(themeStorageKey) : null,
+      defaultThemeConfig,
+      defaultTheme,
+      outerDerivedConfig.colorPrimary,
+    ),
+  );
+
+  // 监听运行期 themeStorageKey / persistTheme 切换，防止旧通道状态跨通道污染或未加载新通道缓存
+  const [trackedPersistScope, setTrackedPersistScope] = useState<{
+    persistTheme: boolean;
+    themeStorageKey: string;
+  }>({ persistTheme, themeStorageKey });
+
+  if (
+    trackedPersistScope.persistTheme !== persistTheme
+    || trackedPersistScope.themeStorageKey !== themeStorageKey
+  ) {
+    const keyChanged = trackedPersistScope.themeStorageKey !== themeStorageKey;
+    const persistTurnedOn = !trackedPersistScope.persistTheme && persistTheme;
+    const persistTurnedOff = trackedPersistScope.persistTheme && !persistTheme;
+
+    setTrackedPersistScope({ persistTheme, themeStorageKey });
+
+    if (keyChanged) {
+      setInternalState(
+        createInternalThemeState(
+          persistTheme ? readPersistedLayoutTheme(themeStorageKey) : null,
+          defaultThemeConfig,
+          defaultTheme,
+          outerDerivedConfig.colorPrimary,
+        ),
+      );
+    } else if (persistTurnedOff) {
+      setInternalState((prev) =>
+        prev.hasPersistedTheme ? { ...prev, hasPersistedTheme: false } : prev,
+      );
+    } else if (persistTurnedOn && !internalState.hasActivatedInternalProvider) {
+      const nextPersisted = readPersistedLayoutTheme(themeStorageKey);
+      if (nextPersisted) {
+        setInternalState(
+          createInternalThemeState(
+            nextPersisted,
+            defaultThemeConfig,
+            defaultTheme,
+            outerDerivedConfig.colorPrimary,
+          ),
+        );
+      }
+    }
+  }
+
+  const {
+    overrides: internalThemeOverrides,
+    hasActivatedInternalProvider,
+    hasPersistedTheme,
+    hasCustomPrimaryOverride,
+  } = internalState;
+
+  const commitInternalThemePatch = useCallback(
+    (
+      nextOverridesPatch: Partial<LayoutThemeConfig>,
+      options: {
+        customPrimaryOverride: boolean;
+        persisted: boolean;
+      },
+    ) => {
+      setInternalState((prev) => ({
+        overrides: {
+          ...prev.overrides,
+          ...nextOverridesPatch,
+        },
+        hasActivatedInternalProvider: true,
+        hasPersistedTheme: options.persisted ? true : prev.hasPersistedTheme,
+        hasCustomPrimaryOverride: options.customPrimaryOverride
+          ? true
+          : prev.hasCustomPrimaryOverride,
+      }));
+    },
+    [],
+  );
+
+  const hasControlledGlobalTheme = hasExplicitThemeConfig(controlledTheme, controlledThemeConfig);
 
   const resolvedMode =
     controlledThemeConfig?.mode
@@ -325,11 +452,6 @@ export function useLayoutTheme(options: UseLayoutThemeOptions = {}): UseLayoutTh
         || radiusWillMutateUncontrolled;
 
       if (hasUncontrolledMutation) {
-        setHasActivatedInternalProvider(true);
-        if (primaryWillMutateUncontrolled) {
-          setHasCustomPrimaryOverride(true);
-        }
-
         const nextAppliedSnapshot: Required<LayoutThemeConfig> = {
           mode: isModeControlled ? current.mode : nextConfig.mode,
           siderTheme: isModeControlled ? current.siderTheme : nextConfig.siderTheme,
@@ -339,20 +461,57 @@ export function useLayoutTheme(options: UseLayoutThemeOptions = {}): UseLayoutTh
         };
         resolvedThemeConfigRef.current = nextAppliedSnapshot;
 
-        setInternalThemeOverrides((prev) => ({
-          ...prev,
-          // 仅落库本次发生变更的非受控字段，未修改的维度继续动态继承外层 ConfigProvider 主题
-          ...(modeWillMutateUncontrolled
-            ? { mode: nextAppliedSnapshot.mode, siderTheme: nextAppliedSnapshot.siderTheme }
-            : {}),
-          ...(primaryWillMutateUncontrolled
-            ? { colorPrimary: nextAppliedSnapshot.colorPrimary }
-            : {}),
-          ...(compactWillMutateUncontrolled ? { compact: nextAppliedSnapshot.compact } : {}),
-          ...(radiusWillMutateUncontrolled
-            ? { borderRadius: nextAppliedSnapshot.borderRadius }
-            : {}),
-        }));
+        // 仅落库本次发生变更的非受控字段，未修改的维度继续动态继承外层 ConfigProvider 主题
+        commitInternalThemePatch(
+          {
+            ...(modeWillMutateUncontrolled
+              ? { mode: nextAppliedSnapshot.mode, siderTheme: nextAppliedSnapshot.siderTheme }
+              : {}),
+            ...(primaryWillMutateUncontrolled
+              ? { colorPrimary: nextAppliedSnapshot.colorPrimary }
+              : {}),
+            ...(compactWillMutateUncontrolled ? { compact: nextAppliedSnapshot.compact } : {}),
+            ...(radiusWillMutateUncontrolled
+              ? { borderRadius: nextAppliedSnapshot.borderRadius }
+              : {}),
+          },
+          {
+            customPrimaryOverride: primaryWillMutateUncontrolled,
+            persisted: persistTheme,
+          },
+        );
+
+        if (persistTheme) {
+          // 半受控模式下仅落盘非受控维度，受控维度优先保留既有持久化值避免将受控 prop 固化为本地偏好
+          const existingPersisted = hasControlledGlobalTheme
+            ? readPersistedLayoutTheme(themeStorageKey)
+            : null;
+          const persistedSnapshot: Required<LayoutThemeConfig> = {
+            mode: isModeControlled
+              ? (existingPersisted?.mode ?? nextAppliedSnapshot.mode)
+              : nextAppliedSnapshot.mode,
+            siderTheme: isModeControlled
+              ? (existingPersisted?.siderTheme ?? nextAppliedSnapshot.siderTheme)
+              : nextAppliedSnapshot.siderTheme,
+            colorPrimary: isPrimaryControlled
+              ? (existingPersisted?.colorPrimary ?? nextAppliedSnapshot.colorPrimary)
+              : nextAppliedSnapshot.colorPrimary,
+            compact: isCompactControlled
+              ? (existingPersisted?.compact ?? nextAppliedSnapshot.compact)
+              : nextAppliedSnapshot.compact,
+            borderRadius: isRadiusControlled
+              ? (existingPersisted?.borderRadius ?? nextAppliedSnapshot.borderRadius)
+              : nextAppliedSnapshot.borderRadius,
+          };
+          const persistedDark =
+            persistedSnapshot.mode === LAYOUT_THEME_MODE.DARK
+            || (persistedSnapshot.mode === LAYOUT_THEME_MODE.SYSTEM && systemDark);
+          writeSyncedLayoutTheme(
+            createLayoutThemeSyncPayload(persistedSnapshot, persistedDark),
+            themeStorageKey,
+            { persisted: true },
+          );
+        }
       }
 
       if (current.siderTheme !== nextConfig.siderTheme) {
@@ -361,13 +520,17 @@ export function useLayoutTheme(options: UseLayoutThemeOptions = {}): UseLayoutTh
       onThemeConfigChange?.(nextConfig);
     },
     [
+      commitInternalThemePatch,
+      hasControlledGlobalTheme,
       isCompactControlled,
       isModeControlled,
       isPrimaryControlled,
       isRadiusControlled,
       onThemeChange,
       onThemeConfigChange,
+      persistTheme,
       systemDark,
+      themeStorageKey,
     ],
   );
 
@@ -439,11 +602,37 @@ export function useLayoutTheme(options: UseLayoutThemeOptions = {}): UseLayoutTh
     [applyThemeToProvider, providerTheme],
   );
 
+  // 当持久化模式为 mode='system' 且系统明暗变化时，同步刷新 localStorage 中的 resolvedDark / siderTheme
+  useEffect(() => {
+    if (
+      !persistTheme
+      || !hasPersistedTheme
+      || hasControlledGlobalTheme
+      || resolvedThemeConfig.mode !== LAYOUT_THEME_MODE.SYSTEM
+    ) {
+      return;
+    }
+    writeSyncedLayoutTheme(
+      createLayoutThemeSyncPayload(resolvedThemeConfig, resolvedDark),
+      themeStorageKey,
+      { persisted: true },
+    );
+  }, [
+    hasControlledGlobalTheme,
+    hasPersistedTheme,
+    persistTheme,
+    resolvedDark,
+    resolvedThemeConfig,
+    themeStorageKey,
+  ]);
+
   return {
     resolvedThemeConfig,
     resolvedDark,
     effectiveSiderTheme,
     shouldApplyInternalTheme,
+    hasControlledTheme: hasControlledGlobalTheme,
+    hasPersistedTheme,
     providerTheme,
     applyThemeToProvider,
     updateThemeConfig,

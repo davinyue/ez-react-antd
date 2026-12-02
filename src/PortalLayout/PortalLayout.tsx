@@ -156,6 +156,10 @@ interface PortalLayoutInnerProps extends PortalLayoutProps {
   resolvedDark: boolean;
   /** 当前实际生效的侧边栏明暗风格 */
   effectiveSiderTheme: PortalTheme;
+  /** 当前是否存在受控主题属性 */
+  hasControlledTheme: boolean;
+  /** 当前是否存在已持久化的用户主题偏好 */
+  hasPersistedTheme: boolean;
   /** 更新侧边栏明暗风格（兼容旧版 setTheme） */
   onUpdateSiderTheme: (nextTheme: PortalTheme) => void;
   /** 局部更新全功能主题配置 */
@@ -188,11 +192,14 @@ const PortalLayoutInner = forwardRef<PortalLayoutRef, PortalLayoutInnerProps>((p
     themeRadiusOptions = DEFAULT_PORTAL_BORDER_RADIUS_OPTIONS,
     allowCustomPrimaryColor = true,
     themeSwitchTitle = '外观与主题',
+    persistTheme = true,
     syncThemeToIframe = true,
     themeStorageKey = EZ_THEME_SYNC_STORAGE_KEY,
     resolvedThemeConfig,
     resolvedDark,
     effectiveSiderTheme,
+    hasControlledTheme,
+    hasPersistedTheme,
     onUpdateSiderTheme,
     onUpdateThemeConfig,
     onGetThemeConfig,
@@ -568,6 +575,7 @@ const PortalLayoutInner = forwardRef<PortalLayoutRef, PortalLayoutInnerProps>((p
     storageKey: themeStorageKey,
     resolvedThemeConfig,
     resolvedDark,
+    persistRecord: persistTheme && hasPersistedTheme && !hasControlledTheme,
   });
 
   // 清理已关闭页签对应的 iframe 与子窗口引用，避免内存泄漏
@@ -1353,12 +1361,16 @@ const PortalLayout = forwardRef<PortalLayoutRef, PortalLayoutProps>((props, ref)
     defaultThemeConfig,
     onThemeConfigChange,
     applyThemeToProvider = true,
+    persistTheme = true,
+    themeStorageKey = EZ_THEME_SYNC_STORAGE_KEY,
   } = props;
 
   const {
     resolvedThemeConfig,
     resolvedDark,
     effectiveSiderTheme,
+    hasControlledTheme,
+    hasPersistedTheme,
     updateSiderTheme,
     updateThemeConfig,
     resetThemeConfig,
@@ -1372,6 +1384,8 @@ const PortalLayout = forwardRef<PortalLayoutRef, PortalLayoutProps>((props, ref)
     defaultThemeConfig,
     onThemeConfigChange,
     applyThemeToProvider,
+    persistTheme,
+    themeStorageKey,
   });
 
   return wrapWithThemeProvider(
@@ -1381,6 +1395,8 @@ const PortalLayout = forwardRef<PortalLayoutRef, PortalLayoutProps>((props, ref)
       resolvedThemeConfig={resolvedThemeConfig}
       resolvedDark={resolvedDark}
       effectiveSiderTheme={effectiveSiderTheme}
+      hasControlledTheme={hasControlledTheme}
+      hasPersistedTheme={hasPersistedTheme}
       onUpdateSiderTheme={updateSiderTheme}
       onUpdateThemeConfig={updateThemeConfig}
       onGetThemeConfig={getThemeConfig}

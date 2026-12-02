@@ -5,8 +5,10 @@ import {
   createLayoutThemeSyncPayload,
   createThemeSyncMessage,
   getSafeSameOrigin,
+  isSameLayoutThemeSyncPayload,
   isThemeSyncRequestMessage,
   writeSyncedLayoutTheme,
+  type LayoutThemeSyncPayload,
 } from './themeSync';
 import type { LayoutThemeConfig } from './types';
 
@@ -24,6 +26,8 @@ export interface UseLayoutThemeBroadcasterOptions {
   resolvedDark: boolean;
   /** 首次挂载且尚无变更时是否立即写入 localStorage，默认 true；AppLayout 在未显式配置/交互前设为 false，避免独立新开页签误覆盖同域门户缓存 */
   writeStorageOnMount?: boolean;
+  /** 写入 localStorage 时是否标记为用户持久化偏好，默认 true；未交互的默认挂载可传 false 仅作 iframe 冷启动镜像 */
+  persistRecord?: boolean;
 }
 
 /**
@@ -54,11 +58,15 @@ export function useLayoutThemeBroadcaster(
     resolvedThemeConfig,
     resolvedDark,
     writeStorageOnMount = true,
+    persistRecord = true,
   } = options;
 
   const iframeElementsRef = useRef<Map<string, HTMLIFrameElement>>(new Map());
   const syncedChildWindowsRef = useRef<Set<Window>>(new Set());
-  const hasMountedBroadcastRef = useRef(false);
+  const lastObservedBroadcastRef = useRef<{
+    storageKey: string;
+    payload: LayoutThemeSyncPayload;
+  } | null>(null);
 
   const currentSyncPayload = useMemo(
     () =>
@@ -87,17 +95,25 @@ export function useLayoutThemeBroadcaster(
     currentSyncPayloadRef.current = currentSyncPayload;
   }, [currentSyncPayload]);
 
-  // 主题变化时写入 localStorage 并向全部已加载同源 iframe 与已握手子窗口广播
+  // 主题变化时写入 localStorage 并向全部已加载同源 iframe 与已握手子窗口广播（兼容 StrictMode 幂等重入与通道切换）
   useEffect(() => {
-    const isInitialMount = !hasMountedBroadcastRef.current;
-    hasMountedBroadcastRef.current = true;
-
     if (!enabled) {
+      lastObservedBroadcastRef.current = null;
       return;
     }
 
-    if (!isInitialMount || writeStorageOnMount) {
-      writeSyncedLayoutTheme(currentSyncPayload, storageKey);
+    const prevObserved = lastObservedBroadcastRef.current;
+    const isSameChannel = prevObserved !== null && prevObserved.storageKey === storageKey;
+    const hasPayloadChanged =
+      isSameChannel && !isSameLayoutThemeSyncPayload(prevObserved.payload, currentSyncPayload);
+
+    lastObservedBroadcastRef.current = {
+      storageKey,
+      payload: currentSyncPayload,
+    };
+
+    if (writeStorageOnMount || hasPayloadChanged) {
+      writeSyncedLayoutTheme(currentSyncPayload, storageKey, { persisted: persistRecord });
     }
 
     const safeOrigin = getSafeSameOrigin();
@@ -130,7 +146,7 @@ export function useLayoutThemeBroadcaster(
         }
       });
     }
-  }, [currentSyncPayload, enabled, storageKey, writeStorageOnMount]);
+  }, [currentSyncPayload, enabled, persistRecord, storageKey, writeStorageOnMount]);
 
   // 监听同源子 iframe 挂载时的主题拉取握手请求（兼容无痕/禁用 localStorage 及任意业务内嵌 iframe）
   useEffect(() => {

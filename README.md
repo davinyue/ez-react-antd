@@ -1,6 +1,6 @@
 # ez-react-antd
 
-基于 **Ant Design 6.x**、**React 18/19** 与 **`@ant-design/cssinjs`** 的企业级中后台业务组件库（当前版本 `0.4.1`），提供单应用与多系统门户双布局体系、运行时主题自定义、全端响应式交互、权限控制以及与 Redux / React Router 深度协同的高频业务组件。
+基于 **Ant Design 6.x**、**React 18/19** 与 **`@ant-design/cssinjs`** 的企业级中后台业务组件库（当前版本 `0.4.2`），提供单应用与多系统门户双布局体系、运行时主题自定义、全端响应式交互、权限控制以及与 Redux / React Router 深度协同的高频业务组件。
 
 ---
 
@@ -174,8 +174,9 @@ import { AppLayout, RemoteSelect, RemoteTable } from 'ez-react-antd';
 - **无需手动引入样式文件**：导入组件即自动挂载对应作用域样式；`ez-react-antd/style.css` 保留为空占位文件以兼容历史项目引入。
 - **完整响应 Ant Design `ConfigProvider`**：支持 `token.colorPrimary` / `colorInfo` / `colorLink` / `borderRadius`、`algorithm`（`defaultAlgorithm` / `darkAlgorithm` / `compactAlgorithm` 组合）、动态 `prefixCls` / `iconPrefixCls` 以及页面局部嵌套多套主题互不污染。
 - **开箱即用与全站受控双模式**：
-  - `AppLayout` 与 `PortalLayout` 默认开启 `applyThemeToProvider={true}`：未交互时通过 `{ inherit: true }` 透明继承外层主题；用户通过侧栏底部主题切换器修改配置时，内部自动生效且保持组件树恒定（**不卸载业务页面或 `iframe`**）。
-  - 如需由应用最外层根 `AntdConfigProvider` 统一掌管全站主题（并持久化到 `localStorage`），传入 `themeConfig`、`onThemeConfigChange` 与 `applyThemeToProvider={false}` 即可实现双向同步。
+  - `AppLayout` 与 `PortalLayout` 默认开启 `applyThemeToProvider={true}` 与 `persistTheme={true}`：未交互时通过 `{ inherit: true }` 透明继承外层主题；用户通过侧栏底部主题切换器修改配置时，内部自动生效、自动持久化至 `localStorage`（刷新自动恢复，复用 `themeStorageKey`）并保持组件树恒定（**不卸载业务页面或 `iframe`**）。
+  - 主题优先级遵循：`受控 themeConfig / theme` > `用户本次交互` > `本地持久化缓存（persistTheme 开启时）` > `defaultThemeConfig / defaultTheme` > `外层 AntdConfigProvider`。若仅关闭当前布局的本地读取与记忆可传 `persistTheme={false}`（不会覆盖已有用户持久化记录）；若用于独立沙箱预览需完全隔绝同域广播，请同时传入 `persistTheme={false}` 与 `syncThemeToIframe={false}`。
+  - 如需由应用最外层根 `AntdConfigProvider` 统一掌管全站主题（或接入后端用户偏好接口），传入 `themeConfig`、`onThemeConfigChange` 与 `applyThemeToProvider={false}` 即可实现受控双向同步。
 
 ### 主题与样式工具导出
 
@@ -209,7 +210,7 @@ const useCustomCardStyle = createEzStyle('CustomCard', ({ token, isDark }) => ({
 
 #### 1. 默认零配置（`ez-react-antd` 子系统开箱生效）
 
-- **宿主侧（`PortalLayout` / 顶层 `AppLayout`）**：两者均默认开启 `syncThemeToIframe={true}`，切换外观模式、全局主色、紧凑密度或圆角时自动写入共享存储并向同源子 `iframe` 广播（同时响应子 `iframe` 挂载时的握手拉取请求）。若用于独立沙箱预览，传入 `syncThemeToIframe={false}` 即可隔离不污染宿主缓存。
+- **宿主侧（`PortalLayout` / 顶层 `AppLayout`）**：两者均默认开启 `persistTheme={true}` 与 `syncThemeToIframe={true}`，切换外观模式、全局主色、紧凑密度或圆角时自动持久化到本地并向同源子 `iframe` 广播（刷新后先恢复持久化主题再广播，同时响应子 `iframe` 挂载时的握手拉取请求）。若用于独立沙箱预览，传入 `persistTheme={false}` 与 `syncThemeToIframe={false}` 即可彻底隔离不污染宿主缓存。
 - **子系统侧（`iframe` 内 `AppLayout`）**：当检测到运行在 `iframe` 中脱壳时，默认开启 `syncThemeFromParent={true}` 与 `syncBodyBackground={true}`，自动接收父布局（`PortalLayout` 或 `AppLayout`）主题并基于恒定 `<AntdConfigProvider>` + `<AntdApp component={false}>` 零卸载应用至子页面（同时同步 `document.body` 背景与文字色，卸载时自动还原）。
 
 #### 2. 业务根级接管（`useSyncedLayoutTheme`）
@@ -333,6 +334,7 @@ if (SAFE_ORIGIN && window.parent !== window) {
 | `theme` / `defaultTheme` / `onThemeChange` | `LayoutTheme` | 跟随外层 | 受控/非受控明暗主题（浅色/暗黑与左侧栏强一致） |
 | `themeConfig` / `defaultThemeConfig` / `onThemeConfigChange` | `LayoutThemeConfig` | 跟随外层 | 全功能主题配置（`mode` / `siderTheme` / `colorPrimary` / `compact` / `borderRadius`） |
 | `applyThemeToProvider` | `boolean` | `true` | 是否由内部包裹 `AntdConfigProvider` 自动生效主题 |
+| `persistTheme` | `boolean` | `true` | 是否将非受控主题切换持久化到 `localStorage` 并在刷新后自动恢复（复用 `themeStorageKey`） |
 | `showThemeSwitch` | `boolean` | `true` | 是否展示侧栏底部主题切换器 |
 | `themeColorPresets` | `readonly LayoutThemeColorPreset[]` | 5 个默认主色 | 自定义外露与面板主色色板 |
 | `themeRadiusOptions` | `readonly number[]` | `[2, 6, 10]` | 自定义圆角选项（px） |
@@ -340,7 +342,7 @@ if (SAFE_ORIGIN && window.parent !== window) {
 | `themeSwitchTitle` | `ReactNode` | `'外观与主题'` | 主题展开面板标题 |
 | `syncThemeToIframe` | `boolean` | `true` | 作为顶层宿主运行时，是否将当前主题自动同步至内嵌同域 `iframe` 子应用 |
 | `syncThemeFromParent` | `boolean` | `true` | 处于同域 `iframe` 脱壳态时是否自动接收父布局主题（外层根级已同步时自动避让） |
-| `themeStorageKey` | `string` | `EZ_THEME_SYNC_STORAGE_KEY` | 同域主题同步共享 `localStorage` key 与 `postMessage` 通道标识 |
+| `themeStorageKey` | `string` | `EZ_THEME_SYNC_STORAGE_KEY` | 本地主题持久化与同域主题同步共享 `localStorage` key 与 `postMessage` 通道标识 |
 | `syncBodyBackground` | `boolean` | `true` | `iframe` 自动接管主题时是否同步 `document.body` 背景色与文字色 |
 
 ```tsx
@@ -380,7 +382,7 @@ const [themeConfig, setThemeConfig] = useState<LayoutThemeConfig>({
 | **首页与页签** | `homeTab`、`renderHome`、`showHomeTab`、`initialMenuId`、`initialMenuParam`、`initialTab`、`showTopTabBar`、`showTabActionFloat`、`extraTabActions` | 首页与多页签保活控制 |
 | **持久化与异步就绪** | `ready`、`persistTabs`、`persistenceKey`、`restorePersistedTabs` | 异步加载菜单时建议先传 `ready={false}`，就绪后置为 `true` 避免空菜单覆盖缓存 |
 | **渲染与回调** | `iframeTimeoutMs`、`appendTimestamp`、`resolveMenuUrl`、`renderTabContent`、`getTabShareLink`、`onMenuClick`、`onTabChange`、`onTabOpen`、`onTabClose`、`onTabRefresh`、`onTabsChange`、`onIframeLoad`、`onCopyLink` | 支持 `iframe` / 新窗口 / 自定义 React 页签渲染 |
-| **主题与折叠** | `theme` / `defaultTheme` / `onThemeChange`、`themeConfig` / `defaultThemeConfig` / `onThemeConfigChange`、`applyThemeToProvider`、`syncThemeToIframe`、`themeStorageKey`、`showThemeSwitch`、`themeColorPresets`、`themeRadiusOptions`、`allowCustomPrimaryColor`、`themeSwitchTitle`、`collapsed` / `defaultCollapsed` / `onCollapsedChange`、`breakpointWidth`、`mobileBreakpointWidth` | 与 `AppLayout` 完全一致的受控/自治主题、同域 `iframe` 广播与响应式折叠能力 |
+| **主题与折叠** | `theme` / `defaultTheme` / `onThemeChange`、`themeConfig` / `defaultThemeConfig` / `onThemeConfigChange`、`applyThemeToProvider`、`persistTheme`、`syncThemeToIframe`、`themeStorageKey`、`showThemeSwitch`、`themeColorPresets`、`themeRadiusOptions`、`allowCustomPrimaryColor`、`themeSwitchTitle`、`collapsed` / `defaultCollapsed` / `onCollapsedChange`、`breakpointWidth`、`mobileBreakpointWidth` | 与 `AppLayout` 完全一致的受控/自治主题、本地持久化恢复、同域 `iframe` 广播与响应式折叠能力 |
 | **插槽与头部** | `siderExtra`、`siderFooter`、`headerLeftExtra`、`headerRightRender`、`headerExtra`、`userInfo`、`userGreeting`、`userMenuItems`、`onUserMenuClick`、`onLogout`、`showLogout`、`logoutText` | 灵活扩展侧栏与顶栏内容 |
 
 **命令式实例方法（`PortalLayoutRef`）：**

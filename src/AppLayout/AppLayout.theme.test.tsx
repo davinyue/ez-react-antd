@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -15,6 +15,7 @@ import {
   createThemeSyncMessage,
   getLayoutPalette,
   normalizeSyncComparableColor,
+  readPersistedLayoutTheme,
   readSyncedLayoutTheme,
   useSyncedLayoutTheme,
   writeSyncedLayoutTheme,
@@ -549,6 +550,7 @@ describe('AppLayout CSS-in-JS 主题适配', () => {
     expect(legacyContainer.querySelector('.ant-layout-sider-dark')).not.toBeNull();
     expect(legacyContainer.querySelector('.app_dark_sider_menu')).not.toBeNull();
     unmountLegacy();
+    window.localStorage.clear();
 
     // 3. mode='system' 响应 matchMedia('(prefers-color-scheme: dark)') 动态变化
     let systemMatches = false;
@@ -600,6 +602,7 @@ describe('AppLayout CSS-in-JS 主题适配', () => {
     expect(systemContainer.querySelector('.ant-layout-sider-light')).not.toBeNull();
     expect(systemContainer.querySelector('.app_light_sider_menu')).not.toBeNull();
     unmountSystem();
+    window.localStorage.clear();
 
     // 4. 外层 darkAlgorithm 未显式传 colorPrimary 时，面板仍回显 #1677FF（不发生二次暗化漂移至 #1668DC）
     const { container: outerDarkContainer } = render(
@@ -638,6 +641,8 @@ describe('AppLayout CSS-in-JS 主题适配', () => {
     expect('ThemeSwitcher' in rootExports).toBe(false);
     expect('useLayoutTheme' in rootExports).toBe(false);
     expect('PortalThemeSwitcher' in rootExports).toBe(false);
+    expect('readPersistedLayoutTheme' in rootExports).toBe(false);
+    expect('useLayoutThemeBroadcaster' in rootExports).toBe(false);
 
     const LegacyAdminLayout = rootExports.AdminLayout;
     const { container } = render(
@@ -1263,6 +1268,7 @@ describe('AppLayout CSS-in-JS 主题适配', () => {
   it('顶层 AppLayout 未交互挂载时不覆写既有门户 localStorage，可响应子 iframe 握手并广播主题变更，且支持 syncThemeToIframe={false}', () => {
     expect(window.parent).toBe(window);
 
+    // 1. 既存在门户持久化缓存时，persistTheme={false} 不恢复缓存且不覆写 localStorage
     const existingPortalPayload = {
       mode: 'dark' as const,
       siderTheme: 'dark' as const,
@@ -1273,18 +1279,18 @@ describe('AppLayout CSS-in-JS 主题适配', () => {
     };
     writeSyncedLayoutTheme(existingPortalPayload);
 
-    const { unmount } = render(
+    const { unmount: unmountNoPersist } = render(
       <ConfigProvider value={{}}>
         <MemoryRouter initialEntries={['/dashboard']}>
-          <AppLayout menus={sampleMenus} appName="顶层广播端" />
+          <AppLayout menus={sampleMenus} appName="顶层非持久化端" persistTheme={false} />
         </MemoryRouter>
       </ConfigProvider>,
     );
 
-    // 独立无配置挂载时不应覆盖既有门户主题缓存
     expect(readSyncedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(existingPortalPayload);
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(existingPortalPayload);
 
-    // 响应同源子 iframe 握手请求
+    // 响应同源子 iframe 握手请求（按当前默认浅色外观回复）
     const childWindow = { postMessage: vi.fn(), closed: false };
     const handshakeEvent = new MessageEvent('message', {
       origin: window.location.origin,
@@ -1313,9 +1319,51 @@ describe('AppLayout CSS-in-JS 主题适配', () => {
       }),
       window.location.origin,
     );
+    unmountNoPersist();
 
-    // 切换暗黑外观与翡翠绿主色后，同步写入 localStorage 并广播给子窗口
-    childWindow.postMessage.mockClear();
+    // 2. 默认 persistTheme={true} 时：未交互的瞬时镜像（persisted: false）不覆盖也不恢复，交互后写入持久化并广播
+    window.localStorage.clear();
+    writeSyncedLayoutTheme(existingPortalPayload, EZ_THEME_SYNC_STORAGE_KEY, { persisted: false });
+    const { unmount } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} appName="顶层广播端" />
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    expect(readSyncedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(existingPortalPayload);
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toBeNull();
+
+    const activeChildWindow = { postMessage: vi.fn(), closed: false };
+    const activeHandshake = new MessageEvent('message', {
+      origin: window.location.origin,
+      data: {
+        type: EZ_THEME_SYNC_REQUEST_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+      },
+    });
+    Object.defineProperty(activeHandshake, 'source', {
+      configurable: true,
+      value: activeChildWindow,
+    });
+    window.dispatchEvent(activeHandshake);
+    expect(activeChildWindow.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: EZ_THEME_SYNC_MESSAGE_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+        payload: expect.objectContaining({
+          mode: 'light',
+          siderTheme: 'light',
+          resolvedDark: false,
+          colorPrimary: '#1677ff',
+        }),
+      }),
+      window.location.origin,
+    );
+
+    // 切换暗黑外观与翡翠绿主色后，同步写入持久化 localStorage 并广播给子窗口
+    activeChildWindow.postMessage.mockClear();
     fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
     fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
 
@@ -1328,7 +1376,8 @@ describe('AppLayout CSS-in-JS 主题适配', () => {
       borderRadius: 6,
     };
     expect(readSyncedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(expectedUpdatedPayload);
-    expect(childWindow.postMessage).toHaveBeenLastCalledWith(
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(expectedUpdatedPayload);
+    expect(activeChildWindow.postMessage).toHaveBeenLastCalledWith(
       expect.objectContaining({
         type: EZ_THEME_SYNC_MESSAGE_TYPE,
         storageKey: EZ_THEME_SYNC_STORAGE_KEY,
@@ -1338,12 +1387,17 @@ describe('AppLayout CSS-in-JS 主题适配', () => {
     );
     unmount();
 
-    // syncThemeToIframe={false} 时跳过握手应答、localStorage 写入与广播
+    // 3. syncThemeToIframe={false} 且 persistTheme={false} 时跳过握手应答、localStorage 写入与广播
     window.localStorage.clear();
     render(
       <ConfigProvider value={{}}>
         <MemoryRouter initialEntries={['/dashboard']}>
-          <AppLayout menus={sampleMenus} appName="禁用广播" syncThemeToIframe={false} />
+          <AppLayout
+            menus={sampleMenus}
+            appName="禁用广播与持久化"
+            syncThemeToIframe={false}
+            persistTheme={false}
+          />
         </MemoryRouter>
       </ConfigProvider>,
     );
@@ -1367,5 +1421,646 @@ describe('AppLayout CSS-in-JS 主题适配', () => {
 
     expect(disabledChild.postMessage).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBeNull();
+  });
+
+  it('默认 persistTheme={true} 持久化主题至 localStorage、重挂自动恢复，并在恢复默认后保持默认主题', () => {
+    const ThemeProbe = () => {
+      const { token } = antdTheme.useToken();
+      return (
+        <div
+          data-testid="app-persist-probe"
+          data-bg-layout={token.colorBgLayout}
+          data-color-primary={token.colorPrimary}
+          data-border-radius={String(token.borderRadius)}
+          data-control-height={String(token.controlHeight)}
+        />
+      );
+    };
+
+    const { unmount } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} appName="持久化应用">
+            <ThemeProbe />
+          </AppLayout>
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    // 切换为暗黑 + 翡翠绿 #00b96b + 紧凑模式 + 圆角 10
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    fireEvent.click(screen.getByRole('button', { name: '紧凑' }));
+    fireEvent.click(screen.getByRole('button', { name: '10' }));
+
+    const expectedPersistedDark = {
+      mode: 'dark',
+      siderTheme: 'dark',
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    };
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(expectedPersistedDark);
+    expect(readSyncedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(expectedPersistedDark);
+    unmount();
+
+    // 卸载并重新挂载新的 <AppLayout />，断言自动恢复为暗黑 + #00b96b + 紧凑 + 圆角 10
+    const expectedDarkTokens = antdTheme.getDesignToken({
+      algorithm: [antdTheme.darkAlgorithm, antdTheme.compactAlgorithm],
+      token: {
+        colorPrimary: '#00b96b',
+        colorInfo: '#00b96b',
+        colorLink: '#00b96b',
+        borderRadius: 10,
+      },
+    });
+    const { container: remountedContainer, unmount: unmountRemounted } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} appName="持久化应用">
+            <ThemeProbe />
+          </AppLayout>
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    expect(remountedContainer.querySelector('.ant-layout-sider-dark')).not.toBeNull();
+    expect(remountedContainer.querySelector('.app_dark_sider_menu')).not.toBeNull();
+    expect(remountedContainer.querySelector('.portal_theme_switcher--dark')).not.toBeNull();
+    expect(screen.getByRole('button', { name: '切换全局主色为翡翠绿' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    expect(screen.getByRole('button', { name: '紧凑' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '10' })).toHaveAttribute('aria-pressed', 'true');
+    expect(remountedContainer.querySelector('.portal_theme_switcher__hex')).toHaveTextContent('#00B96B');
+
+    const remountProbe = screen.getByTestId('app-persist-probe');
+    expect(remountProbe).toHaveAttribute('data-bg-layout', expectedDarkTokens.colorBgLayout);
+    expect(remountProbe).toHaveAttribute('data-color-primary', expectedDarkTokens.colorPrimary);
+    expect(remountProbe).toHaveAttribute('data-border-radius', String(expectedDarkTokens.borderRadius));
+    expect(remountProbe).toHaveAttribute('data-control-height', String(expectedDarkTokens.controlHeight));
+
+    // 点击「恢复默认主题」，断言持久化记录同步重置为默认浅色配置
+    fireEvent.click(screen.getByRole('button', { name: '恢复默认主题' }));
+    const expectedDefaultPayload = {
+      mode: 'light',
+      siderTheme: 'light',
+      resolvedDark: false,
+      colorPrimary: '#1677ff',
+      compact: false,
+      borderRadius: 6,
+    };
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(expectedDefaultPayload);
+    unmountRemounted();
+
+    // 再次卸载并重挂，断言保持默认浅色 #1677ff + 常规密度 + 圆角 6
+    const expectedDefaultTokens = antdTheme.getDesignToken({
+      algorithm: antdTheme.defaultAlgorithm,
+      token: {
+        colorPrimary: '#1677ff',
+        colorInfo: '#1677ff',
+        colorLink: '#1677ff',
+        borderRadius: 6,
+      },
+    });
+    const { container: resetContainer } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} appName="持久化应用">
+            <ThemeProbe />
+          </AppLayout>
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    expect(resetContainer.querySelector('.ant-layout-sider-light')).not.toBeNull();
+    expect(resetContainer.querySelector('.app_light_sider_menu')).not.toBeNull();
+    expect(screen.getByRole('button', { name: '切换全局主色为拂晓蓝' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    expect(screen.getByRole('button', { name: '标准' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '6' })).toHaveAttribute('aria-pressed', 'true');
+    expect(resetContainer.querySelector('.portal_theme_switcher__hex')).toHaveTextContent('#1677FF');
+
+    const resetProbe = screen.getByTestId('app-persist-probe');
+    expect(resetProbe).toHaveAttribute('data-bg-layout', expectedDefaultTokens.colorBgLayout);
+    expect(resetProbe).toHaveAttribute('data-color-primary', expectedDefaultTokens.colorPrimary);
+    expect(resetProbe).toHaveAttribute('data-border-radius', String(expectedDefaultTokens.borderRadius));
+    expect(resetProbe).toHaveAttribute('data-control-height', String(expectedDefaultTokens.controlHeight));
+  });
+
+  it('persistTheme={false} 不从 localStorage 恢复持久化主题，且切换主题不改写 localStorage', () => {
+    const prePersistedDark = {
+      mode: 'dark' as const,
+      siderTheme: 'dark' as const,
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    };
+    writeSyncedLayoutTheme(prePersistedDark);
+    const rawBefore = window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY);
+
+    const { container } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} persistTheme={false} syncThemeToIframe={false} />
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    // 不恢复缓存：保持默认浅色 #1677ff
+    expect(container.querySelector('.ant-layout-sider-light')).not.toBeNull();
+    expect(container.querySelector('.app_light_sider_menu')).not.toBeNull();
+    expect(screen.getByRole('button', { name: '切换全局主色为拂晓蓝' })).toHaveAttribute('aria-pressed', 'true');
+
+    // 本地交互切换主题，UI 生效但 localStorage 不被改写
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为火山橙' }));
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    fireEvent.click(screen.getByRole('button', { name: '紧凑' }));
+    fireEvent.click(screen.getByRole('button', { name: '10' }));
+
+    expect(container.querySelector('.ant-layout-sider-dark')).not.toBeNull();
+    expect(screen.getByRole('button', { name: '切换全局主色为火山橙' })).toHaveAttribute('aria-pressed', 'true');
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBe(rawBefore);
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(prePersistedDark);
+  });
+
+  it('受控 themeConfig 优先级高于 localStorage 持久化缓存，且父级未更新受控 prop 时（即使 syncThemeToIframe=true）不覆写或销毁已有持久化缓存', () => {
+    const prePersistedDark = {
+      mode: 'dark' as const,
+      siderTheme: 'dark' as const,
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    };
+    writeSyncedLayoutTheme(prePersistedDark);
+    const rawBefore = window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY);
+    const onThemeConfigChange = vi.fn();
+
+    const { container } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout
+            menus={sampleMenus}
+            themeConfig={{ mode: 'light', colorPrimary: '#722ed1' }}
+            onThemeConfigChange={onThemeConfigChange}
+          />
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    // 受控值优先于缓存
+    expect(container.querySelector('.ant-layout-sider-light')).not.toBeNull();
+    expect(container.querySelector('.app_light_sider_menu')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    expect(container.querySelector('.portal_theme_switcher__hex')).toHaveTextContent('#722ED1');
+
+    // 点击受控维度切换但父级不更新 prop：UI 保持受控值，且默认 syncThemeToIframe={true} 下也绝不销毁已有持久化缓存
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
+
+    expect(onThemeConfigChange).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('.ant-layout-sider-light')).not.toBeNull();
+    expect(container.querySelector('.portal_theme_switcher__hex')).toHaveTextContent('#722ED1');
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBe(rawBefore);
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(prePersistedDark);
+  });
+
+  it('已有持久化暗黑缓存下使用 persistTheme={false}（默认 syncThemeToIframe={true}）不破坏缓存且子 iframe 握手可收到当前沙箱主题', () => {
+    const prePersistedDark = {
+      mode: 'dark' as const,
+      siderTheme: 'dark' as const,
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    };
+    writeSyncedLayoutTheme(prePersistedDark);
+    const rawBefore = window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY);
+
+    const { container } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} persistTheme={false} />
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    // 不恢复缓存，原持久化暗黑记录未被破坏
+    expect(container.querySelector('.ant-layout-sider-light')).not.toBeNull();
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBe(rawBefore);
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(prePersistedDark);
+
+    // 在沙箱实例中切换暗黑与火山橙，原持久化记录仍不被销毁
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为火山橙' }));
+    expect(container.querySelector('.ant-layout-sider-dark')).not.toBeNull();
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBe(rawBefore);
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(prePersistedDark);
+
+    // 同源子 iframe 握手仍能收到当前沙箱主题
+    const childWindow = { postMessage: vi.fn(), closed: false };
+    const handshakeEvent = new MessageEvent('message', {
+      origin: window.location.origin,
+      data: {
+        type: EZ_THEME_SYNC_REQUEST_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+      },
+    });
+    Object.defineProperty(handshakeEvent, 'source', {
+      configurable: true,
+      value: childWindow,
+    });
+    window.dispatchEvent(handshakeEvent);
+
+    expect(childWindow.postMessage).toHaveBeenCalledTimes(1);
+    expect(childWindow.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: EZ_THEME_SYNC_MESSAGE_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+        payload: {
+          mode: 'dark',
+          siderTheme: 'dark',
+          resolvedDark: true,
+          colorPrimary: '#fa541c',
+          compact: false,
+          borderRadius: 6,
+        },
+      }),
+      window.location.origin,
+    );
+  });
+
+  it('React.StrictMode 下未交互挂载不覆写既有持久化暗黑记录或瞬时暗黑镜像', () => {
+    const darkPayload = {
+      mode: 'dark' as const,
+      siderTheme: 'dark' as const,
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    };
+
+    // 1. StrictMode 下未交互挂载 persistTheme={false}（既有持久化暗黑）
+    writeSyncedLayoutTheme(darkPayload);
+    const persistedRawBefore = window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY);
+    const { unmount: unmountFirst } = render(
+      <StrictMode>
+        <ConfigProvider value={{}}>
+          <MemoryRouter initialEntries={['/dashboard']}>
+            <AppLayout menus={sampleMenus} persistTheme={false} />
+          </MemoryRouter>
+        </ConfigProvider>
+      </StrictMode>,
+    );
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBe(persistedRawBefore);
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(darkPayload);
+    unmountFirst();
+
+    // 2. StrictMode 下未交互挂载默认 <AppLayout />（既有瞬时暗黑镜像 persisted: false）
+    window.localStorage.clear();
+    writeSyncedLayoutTheme(darkPayload, EZ_THEME_SYNC_STORAGE_KEY, { persisted: false });
+    const transientRawBefore = window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY);
+    render(
+      <StrictMode>
+        <ConfigProvider value={{}}>
+          <MemoryRouter initialEntries={['/dashboard']}>
+            <AppLayout menus={sampleMenus} />
+          </MemoryRouter>
+        </ConfigProvider>
+      </StrictMode>,
+    );
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBe(transientRawBefore);
+    expect(readSyncedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(darkPayload);
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toBeNull();
+  });
+
+  it('半受控模式下交互仅持久化非受控维度，保留既有持久化受控字段不被覆盖', () => {
+    writeSyncedLayoutTheme({
+      mode: 'light',
+      siderTheme: 'light',
+      resolvedDark: false,
+      colorPrimary: '#00b96b',
+      compact: false,
+      borderRadius: 6,
+    });
+
+    const { container } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} themeConfig={{ colorPrimary: '#722ed1' }} />
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    expect(container.querySelector('.portal_theme_switcher__hex')).toHaveTextContent('#722ED1');
+
+    // 点击切换非受控维度 mode 为暗黑
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+
+    expect(container.querySelector('.ant-layout-sider-dark')).not.toBeNull();
+    // 持久化记录更新 mode='dark'，但 colorPrimary 仍保留既有持久化的 #00b96b（未把受控 #722ed1 固化覆盖）
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual({
+      mode: 'dark',
+      siderTheme: 'dark',
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: false,
+      borderRadius: 6,
+    });
+  });
+
+  it('mode="system" 持久化后随系统明暗动态刷新 localStorage，且重挂后仍自动恢复并跟随系统', () => {
+    let systemMatches = false;
+    const listeners = new Set<(event: MediaQueryListEvent) => void>();
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      get matches() {
+        return query === '(prefers-color-scheme: dark)' ? systemMatches : false;
+      },
+      media: query,
+      onchange: null,
+      addListener: vi.fn((cb: (event: MediaQueryListEvent) => void) => listeners.add(cb)),
+      removeListener: vi.fn((cb: (event: MediaQueryListEvent) => void) => listeners.delete(cb)),
+      addEventListener: vi.fn((_type: string, cb: (event: MediaQueryListEvent) => void) =>
+        listeners.add(cb),
+      ),
+      removeEventListener: vi.fn((_type: string, cb: (event: MediaQueryListEvent) => void) =>
+        listeners.delete(cb),
+      ),
+      dispatchEvent: vi.fn(),
+    }));
+
+    const { container, unmount } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} syncThemeToIframe={false} />
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    fireEvent.click(screen.getByRole('button', { name: '系统' }));
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toMatchObject({
+      mode: 'system',
+      siderTheme: 'light',
+      resolvedDark: false,
+    });
+
+    // 触发 matchMedia 切换为暗黑
+    act(() => {
+      systemMatches = true;
+      listeners.forEach((cb) =>
+        cb({ matches: true, media: '(prefers-color-scheme: dark)' } as MediaQueryListEvent),
+      );
+    });
+    expect(container.querySelector('.ant-layout-sider-dark')).not.toBeNull();
+    expect(readSyncedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toMatchObject({
+      mode: 'system',
+      siderTheme: 'dark',
+      resolvedDark: true,
+    });
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toMatchObject({
+      mode: 'system',
+      siderTheme: 'dark',
+      resolvedDark: true,
+    });
+    unmount();
+
+    // 卸载重挂后仍恢复为 mode='system' 且暗黑生效
+    const { container: remountContainer } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} syncThemeToIframe={false} />
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+    expect(remountContainer.querySelector('.ant-layout-sider-dark')).not.toBeNull();
+    expect(remountContainer.querySelector('.app_dark_sider_menu')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    expect(screen.getByRole('button', { name: '系统' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('持久化恢复时保留外层 AntdConfigProvider 自定义 colorInfo/colorLink，仅在用户显式改选主色后同步跟随', () => {
+    const TokenProbe = () => {
+      const { token } = antdTheme.useToken();
+      return (
+        <div
+          data-testid="outer-token-probe"
+          data-color-primary={token.colorPrimary}
+          data-color-info={token.colorInfo}
+          data-color-link={token.colorLink}
+        />
+      );
+    };
+
+    const outerTheme = {
+      token: {
+        colorPrimary: '#722ed1',
+        colorInfo: '#13c2c2',
+        colorLink: '#eb2f96',
+      },
+    };
+
+    const expectedDarkCustomInfo = antdTheme.getDesignToken({
+      algorithm: antdTheme.darkAlgorithm,
+      token: {
+        colorPrimary: '#722ed1',
+        colorInfo: '#13c2c2',
+        colorLink: '#eb2f96',
+      },
+    });
+
+    const expectedDarkSyncedGreen = antdTheme.getDesignToken({
+      algorithm: antdTheme.darkAlgorithm,
+      token: {
+        colorPrimary: '#00b96b',
+        colorInfo: '#00b96b',
+        colorLink: '#00b96b',
+      },
+    });
+
+    // 1. 仅切换暗黑外观，不改变主色
+    const { unmount: unmountFirst } = render(
+      <AntdConfigProvider theme={outerTheme}>
+        <ConfigProvider value={{}}>
+          <MemoryRouter initialEntries={['/dashboard']}>
+            <AppLayout menus={sampleMenus}>
+              <TokenProbe />
+            </AppLayout>
+          </MemoryRouter>
+        </ConfigProvider>
+      </AntdConfigProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    unmountFirst();
+
+    // 重挂后仍应保留外层定制的 colorInfo 与 colorLink
+    const { unmount: unmountSecond } = render(
+      <AntdConfigProvider theme={outerTheme}>
+        <ConfigProvider value={{}}>
+          <MemoryRouter initialEntries={['/dashboard']}>
+            <AppLayout menus={sampleMenus}>
+              <TokenProbe />
+            </AppLayout>
+          </MemoryRouter>
+        </ConfigProvider>
+      </AntdConfigProvider>,
+    );
+
+    const probePreserved = screen.getByTestId('outer-token-probe');
+    expect(probePreserved).toHaveAttribute('data-color-primary', expectedDarkCustomInfo.colorPrimary);
+    expect(probePreserved).toHaveAttribute('data-color-info', expectedDarkCustomInfo.colorInfo);
+    expect(probePreserved).toHaveAttribute('data-color-link', expectedDarkCustomInfo.colorLink);
+
+    // 2. 用户显式改选主色为翡翠绿 #00b96b 并重挂
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
+    unmountSecond();
+
+    render(
+      <AntdConfigProvider theme={outerTheme}>
+        <ConfigProvider value={{}}>
+          <MemoryRouter initialEntries={['/dashboard']}>
+            <AppLayout menus={sampleMenus}>
+              <TokenProbe />
+            </AppLayout>
+          </MemoryRouter>
+        </ConfigProvider>
+      </AntdConfigProvider>,
+    );
+
+    const probeSynced = screen.getByTestId('outer-token-probe');
+    expect(probeSynced).toHaveAttribute('data-color-primary', expectedDarkSyncedGreen.colorPrimary);
+    expect(probeSynced).toHaveAttribute('data-color-info', expectedDarkSyncedGreen.colorInfo);
+    expect(probeSynced).toHaveAttribute('data-color-link', expectedDarkSyncedGreen.colorLink);
+  });
+
+  it('自定义 themeStorageKey 隔离持久化，不污染默认 key 且重挂传入同 key 可恢复', () => {
+    const customKey = 'custom-app-layout:theme-key';
+    const { unmount } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} themeStorageKey={customKey} />
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    fireEvent.click(screen.getByRole('button', { name: '紧凑' }));
+    fireEvent.click(screen.getByRole('button', { name: '10' }));
+
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBeNull();
+    expect(readPersistedLayoutTheme(customKey)).toEqual({
+      mode: 'dark',
+      siderTheme: 'dark',
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    });
+    unmount();
+
+    // 默认 key 实例不受影响（保持默认浅色）
+    const { container: defaultContainer, unmount: unmountDefault } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} />
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+    expect(defaultContainer.querySelector('.ant-layout-sider-light')).not.toBeNull();
+    expect(screen.getByRole('button', { name: '切换全局主色为拂晓蓝' })).toHaveAttribute('aria-pressed', 'true');
+    unmountDefault();
+
+    // 重挂传入同自定义 key 可完整恢复
+    const { container: customContainer } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} themeStorageKey={customKey} />
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+    expect(customContainer.querySelector('.ant-layout-sider-dark')).not.toBeNull();
+    expect(screen.getByRole('button', { name: '切换全局主色为翡翠绿' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    expect(screen.getByRole('button', { name: '紧凑' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '10' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('syncThemeToIframe={false} 且默认 persistTheme={true} 时本地切换仍持久化并重挂恢复，但不响应子 iframe 握手', () => {
+    const { unmount } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} syncThemeToIframe={false} />
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    const childWindow = { postMessage: vi.fn(), closed: false };
+    const handshakeEvent = new MessageEvent('message', {
+      origin: window.location.origin,
+      data: {
+        type: EZ_THEME_SYNC_REQUEST_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+      },
+    });
+    Object.defineProperty(handshakeEvent, 'source', {
+      configurable: true,
+      value: childWindow,
+    });
+    window.dispatchEvent(handshakeEvent);
+    expect(childWindow.postMessage).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    fireEvent.click(screen.getByRole('button', { name: '紧凑' }));
+    fireEvent.click(screen.getByRole('button', { name: '10' }));
+
+    expect(childWindow.postMessage).not.toHaveBeenCalled();
+    expect(readPersistedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual({
+      mode: 'dark',
+      siderTheme: 'dark',
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    });
+    unmount();
+
+    const { container: remountContainer } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} syncThemeToIframe={false} />
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    expect(remountContainer.querySelector('.ant-layout-sider-dark')).not.toBeNull();
+    expect(screen.getByRole('button', { name: '切换全局主色为翡翠绿' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: '展开更多主题设置' }));
+    expect(screen.getByRole('button', { name: '紧凑' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '10' })).toHaveAttribute('aria-pressed', 'true');
+
+    const childWindowAfterRemount = { postMessage: vi.fn(), closed: false };
+    const handshakeAfterRemount = new MessageEvent('message', {
+      origin: window.location.origin,
+      data: {
+        type: EZ_THEME_SYNC_REQUEST_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+      },
+    });
+    Object.defineProperty(handshakeAfterRemount, 'source', {
+      configurable: true,
+      value: childWindowAfterRemount,
+    });
+    window.dispatchEvent(handshakeAfterRemount);
+    expect(childWindowAfterRemount.postMessage).not.toHaveBeenCalled();
   });
 });

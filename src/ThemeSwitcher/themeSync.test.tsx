@@ -13,6 +13,7 @@ import {
   getSafeSameOrigin,
   normalizeSyncComparableColor,
   parseLayoutThemeSyncPayload,
+  readPersistedLayoutTheme,
   readSyncedLayoutTheme,
   writeSyncedLayoutTheme,
   type LayoutThemeSyncPayload,
@@ -907,5 +908,143 @@ describe('themeSync & useSyncedLayoutTheme', () => {
     expect(result.current.resolvedDark).toBe(false);
     expect(result.current.syncedTheme?.resolvedDark).toBe(false);
     expect(result.current.syncedTheme?.siderTheme).toBe('light');
+  });
+
+  it('protects persisted records from transient overwrites, cleans dirty persisted fields, and aligns mode="system" in readPersistedLayoutTheme', () => {
+    const persistedKey = 'test-persist-flag:persisted';
+    const transientKey = 'test-persist-flag:transient';
+    const darkPayload: LayoutThemeSyncPayload = {
+      mode: 'dark',
+      siderTheme: 'dark',
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    };
+    const lightPayload: LayoutThemeSyncPayload = {
+      mode: 'light',
+      siderTheme: 'light',
+      resolvedDark: false,
+      colorPrimary: '#1677ff',
+      compact: false,
+      borderRadius: 6,
+    };
+
+    // 1. 瞬时镜像（persisted: false）：readSyncedLayoutTheme 返回标准 6 字段，readPersistedLayoutTheme 返回 null；
+    //    对原本就是 persisted: false 的瞬时镜像写入不同载荷且 { persisted: false } 时正常更新镜像并返回 true
+    expect(writeSyncedLayoutTheme(lightPayload, transientKey, { persisted: false })).toBe(true);
+    const transientSynced = readSyncedLayoutTheme(transientKey);
+    expect(transientSynced).toEqual(lightPayload);
+    expect(Object.keys(transientSynced as LayoutThemeSyncPayload).sort()).toEqual([
+      'borderRadius',
+      'colorPrimary',
+      'compact',
+      'mode',
+      'resolvedDark',
+      'siderTheme',
+    ]);
+    expect('persisted' in (transientSynced as object)).toBe(false);
+    expect(readPersistedLayoutTheme(transientKey)).toBeNull();
+
+    expect(writeSyncedLayoutTheme(darkPayload, transientKey, { persisted: false })).toBe(true);
+    expect(readSyncedLayoutTheme(transientKey)).toEqual(darkPayload);
+    expect(readPersistedLayoutTheme(transientKey)).toBeNull();
+
+    // 2. 已有持久化记录时：对等价载荷调用 { persisted: false } 返回 true 且保持持久化记录不变
+    expect(writeSyncedLayoutTheme(darkPayload, persistedKey)).toBe(true);
+    const persistedSynced = readSyncedLayoutTheme(persistedKey);
+    const persistedRead = readPersistedLayoutTheme(persistedKey);
+    expect(persistedSynced).toEqual(darkPayload);
+    expect(persistedRead).toEqual(darkPayload);
+    expect('persisted' in (persistedRead as object)).toBe(false);
+
+    expect(
+      writeSyncedLayoutTheme(
+        { ...darkPayload, colorPrimary: '#00B96B' },
+        persistedKey,
+        { persisted: false },
+      ),
+    ).toBe(true);
+    expect(readPersistedLayoutTheme(persistedKey)).toEqual(darkPayload);
+    expect(JSON.parse(window.localStorage.getItem(persistedKey) as string).persisted).toBeUndefined();
+
+    // 3. 已有持久化记录时：对不同载荷调用 { persisted: false } 返回 false 且绝不覆写既有持久化记录
+    expect(writeSyncedLayoutTheme(lightPayload, persistedKey, { persisted: false })).toBe(false);
+    expect(readSyncedLayoutTheme(persistedKey)).toEqual(darkPayload);
+    expect(readPersistedLayoutTheme(persistedKey)).toEqual(darkPayload);
+
+    // 4. 调用方传入携带 { ...payload, persisted: false } 的脏对象做默认持久化写入时，多余字段被清洗，readPersistedLayoutTheme 可正常读取
+    const dirtyKey = 'test-persist-flag:dirty';
+    const dirtyPayload = { ...darkPayload, persisted: false } as LayoutThemeSyncPayload;
+    expect(writeSyncedLayoutTheme(dirtyPayload, dirtyKey)).toBe(true);
+    expect(JSON.parse(window.localStorage.getItem(dirtyKey) as string).persisted).toBeUndefined();
+    expect(readPersistedLayoutTheme(dirtyKey)).toEqual(darkPayload);
+
+    // 5. mode='system' 持久化记录：等价核心偏好（忽略派生 resolvedDark/siderTheme 差异）{ persisted: false } 返回 true 且不覆写；
+    //    当 matchMedia 切为 dark 时，readPersistedLayoutTheme 返回实时对齐的 resolvedDark: true, siderTheme: 'dark'
+    const systemKey = 'test-persist-flag:system';
+    const systemLightPayload: LayoutThemeSyncPayload = {
+      mode: 'system',
+      siderTheme: 'light',
+      resolvedDark: false,
+      colorPrimary: '#722ed1',
+      compact: true,
+      borderRadius: 8,
+    };
+    expect(writeSyncedLayoutTheme(systemLightPayload, systemKey)).toBe(true);
+    expect(
+      writeSyncedLayoutTheme(
+        {
+          ...systemLightPayload,
+          siderTheme: 'dark',
+          resolvedDark: true,
+        },
+        systemKey,
+        { persisted: false },
+      ),
+    ).toBe(true);
+    expect(JSON.parse(window.localStorage.getItem(systemKey) as string).persisted).toBeUndefined();
+
+    let systemMatches = true;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      get matches() {
+        return query === '(prefers-color-scheme: dark)' ? systemMatches : false;
+      },
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    expect(readPersistedLayoutTheme(systemKey)).toEqual({
+      mode: 'system',
+      siderTheme: 'dark',
+      resolvedDark: true,
+      colorPrimary: '#722ed1',
+      compact: true,
+      borderRadius: 8,
+    });
+
+    systemMatches = false;
+    expect(readPersistedLayoutTheme(systemKey)).toEqual(systemLightPayload);
+
+    // 6. 历史无 persisted 字段记录可直接作为持久化偏好读取，且同样受覆写保护
+    const legacyKey = 'test-persist-flag:legacy';
+    const expectedLegacy: LayoutThemeSyncPayload = {
+      mode: 'dark',
+      siderTheme: 'dark',
+      resolvedDark: true,
+      colorPrimary: '#722ed1',
+      compact: false,
+      borderRadius: 8,
+    };
+    window.localStorage.setItem(legacyKey, JSON.stringify(expectedLegacy));
+    expect(readPersistedLayoutTheme(legacyKey)).toEqual(expectedLegacy);
+    expect(writeSyncedLayoutTheme(expectedLegacy, legacyKey, { persisted: false })).toBe(true);
+    expect(writeSyncedLayoutTheme(lightPayload, legacyKey, { persisted: false })).toBe(false);
+    expect(readPersistedLayoutTheme(legacyKey)).toEqual(expectedLegacy);
   });
 });

@@ -79,6 +79,10 @@ export interface UseLayoutThemeOptions {
   onThemeConfigChange?: (config: Required<LayoutThemeConfig>) => void;
   /** 是否在布局内部包裹 Ant Design ConfigProvider 自动应用主题，默认 true */
   applyThemeToProvider?: boolean;
+  /** 是否将非受控主题切换结果自动持久化到 localStorage 并在刷新后自动恢复，默认 true */
+  persistTheme?: boolean;
+  /** 本地主题持久化与同域同步共享 localStorage key，默认 EZ_THEME_SYNC_STORAGE_KEY */
+  themeStorageKey?: string;
 }
 
 /**
@@ -93,6 +97,10 @@ export interface UseLayoutThemeResult {
   effectiveSiderTheme: LayoutTheme;
   /** 是否需要启用内部 ConfigProvider 主题覆盖 */
   shouldApplyInternalTheme: boolean;
+  /** 是否存在任意受控主题属性（受控 theme 或 themeConfig 字段） */
+  hasControlledTheme: boolean;
+  /** 是否存在已持久化的用户主题偏好（来自本地缓存恢复或本次非受控交互） */
+  hasPersistedTheme: boolean;
   /** 传给内部 Ant Design ConfigProvider 的主题对象（未启用覆盖时为稳定继承对象） */
   providerTheme: ThemeConfig;
   /** 是否需要包裹内部 ConfigProvider */

@@ -208,7 +208,7 @@ export function isSameLayoutThemeSyncPayload(
 }
 
 /**
- * 从同域 localStorage 读取最近一次同步的主题载荷（容错无痕模式与损坏 JSON）
+ * 从同域 localStorage 读取最近一次同步的主题载荷（包含未交互门户写入的瞬时镜像，供 iframe 冷启动与同步使用）
  *
  * @param storageKey 共享存储 key，默认 EZ_THEME_SYNC_STORAGE_KEY
  * @returns 合法的同步载荷，无记录或读取失败时返回 null
@@ -231,22 +231,122 @@ export function readSyncedLayoutTheme(
 }
 
 /**
+ * 从 localStorage 读取用户主动持久化的主题偏好（忽略未交互宿主仅用于 iframe 冷启动的 `persisted: false` 瞬时镜像）
+ *
+ * 当持久化模式为 `mode='system'` 时，会按当前操作系统的实时深浅色偏好对齐 `resolvedDark` 与 `siderTheme`。
+ *
+ * @param storageKey 共享存储 key，默认 EZ_THEME_SYNC_STORAGE_KEY
+ * @returns 合法的持久化主题载荷，无持久化记录或读取失败时返回 null
+ */
+export function readPersistedLayoutTheme(
+  storageKey: string = EZ_THEME_SYNC_STORAGE_KEY,
+): LayoutThemeSyncPayload | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    if (
+      parsed
+      && typeof parsed === 'object'
+      && (parsed as Record<string, unknown>).persisted === false
+    ) {
+      return null;
+    }
+    const payload = parseLayoutThemeSyncPayload(parsed);
+    if (!payload) {
+      return null;
+    }
+    if (payload.mode === LAYOUT_THEME_MODE.SYSTEM) {
+      const currentSystemDark = detectSystemDarkMode();
+      return {
+        ...payload,
+        resolvedDark: currentSystemDark,
+        siderTheme: currentSystemDark ? LAYOUT_THEME.DARK : LAYOUT_THEME.LIGHT,
+      };
+    }
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+/** 判断两份载荷的用户核心偏好维度是否等价（mode='system' 时忽略派生 resolvedDark / siderTheme 差异） */
+function isSamePersistedThemePreference(
+  a: LayoutThemeSyncPayload,
+  b: LayoutThemeSyncPayload,
+): boolean {
+  if (a.mode !== b.mode) {
+    return false;
+  }
+  const sameCoreTokens =
+    normalizeSyncComparableColor(a.colorPrimary) === normalizeSyncComparableColor(b.colorPrimary)
+    && a.compact === b.compact
+    && a.borderRadius === b.borderRadius;
+  if (!sameCoreTokens) {
+    return false;
+  }
+  if (a.mode === LAYOUT_THEME_MODE.SYSTEM) {
+    return true;
+  }
+  return a.resolvedDark === b.resolvedDark && a.siderTheme === b.siderTheme;
+}
+
+/**
  * 将主题同步载荷写入同域 localStorage（自动触发同域其它窗口/iframe 的 storage 事件）
+ *
+ * 当 `options.persisted === false`（瞬时 iframe 冷启动镜像）且目标 `storageKey` 已存在合法的用户持久化记录时，
+ * 为防止沙箱预览、受控实例或未交互挂载误销毁用户偏好，不会覆写已有持久化记录。
  *
  * @param payload 标准主题同步载荷
  * @param storageKey 共享存储 key，默认 EZ_THEME_SYNC_STORAGE_KEY
- * @returns 是否写入成功
+ * @param options 写入选项（`persisted: false` 表示仅用于 iframe 冷启动的瞬时镜像，不作为刷新后的用户持久化偏好）
+ * @returns 是否写入成功（若因保护已有不同持久化记录而跳过瞬时覆写，返回 false）
  */
 export function writeSyncedLayoutTheme(
   payload: LayoutThemeSyncPayload,
   storageKey: string = EZ_THEME_SYNC_STORAGE_KEY,
+  options?: { persisted?: boolean },
 ): boolean {
   if (typeof window === 'undefined') {
     return false;
   }
   try {
-    const serialized = JSON.stringify(payload);
-    if (window.localStorage.getItem(storageKey) === serialized) {
+    // 始终按标准 6 字段清洗载荷，防止调用方误带 persisted 等多余属性污染存储语义
+    const cleanPayload: LayoutThemeSyncPayload = {
+      mode: payload.mode,
+      siderTheme: payload.siderTheme,
+      resolvedDark: payload.resolvedDark,
+      colorPrimary: payload.colorPrimary,
+      compact: payload.compact,
+      borderRadius: payload.borderRadius,
+    };
+    const isTransient = options?.persisted === false;
+    const existingRaw = window.localStorage.getItem(storageKey);
+    if (isTransient && existingRaw) {
+      try {
+        const existingParsed = JSON.parse(existingRaw) as unknown;
+        if (
+          existingParsed
+          && typeof existingParsed === 'object'
+          && (existingParsed as Record<string, unknown>).persisted !== false
+        ) {
+          const existingPayload = parseLayoutThemeSyncPayload(existingParsed);
+          if (existingPayload) {
+            return isSamePersistedThemePreference(existingPayload, cleanPayload);
+          }
+        }
+      } catch {
+        // 损坏的旧记录直接用当前载荷覆写
+      }
+    }
+    const record = isTransient ? { ...cleanPayload, persisted: false } : cleanPayload;
+    const serialized = JSON.stringify(record);
+    if (existingRaw === serialized) {
       return true;
     }
     window.localStorage.setItem(storageKey, serialized);

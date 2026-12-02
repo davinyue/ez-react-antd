@@ -212,6 +212,8 @@ export interface AppLayoutProps extends HeaderMenuProp {
   onThemeConfigChange?: (config: Required<LayoutThemeConfig>) => void;
   /** 是否由 AppLayout 内部包裹 Ant Design ConfigProvider 自动应用主题，默认 true；仅在显式配置或用户交互后生效，不覆盖外层既有主题 */
   applyThemeToProvider?: boolean;
+  /** 是否将非受控主题切换结果自动持久化至 localStorage 并在页面刷新后自动恢复（复用 themeStorageKey），默认 true；局部沙箱预览可设为 false */
+  persistTheme?: boolean;
   /** 是否显示底部全功能主题切换器，默认 true */
   showThemeSwitch?: boolean;
   /** 自定义主题切换器外露主色预设色板 */
@@ -437,6 +439,7 @@ const AppLayoutWithTheme: React.FC<AppLayoutProps> = (props) => {
     defaultThemeConfig,
     onThemeConfigChange,
     applyThemeToProvider = true,
+    persistTheme = true,
     syncThemeToIframe = true,
     themeStorageKey = EZ_THEME_SYNC_STORAGE_KEY,
   } = props;
@@ -446,6 +449,8 @@ const AppLayoutWithTheme: React.FC<AppLayoutProps> = (props) => {
     resolvedDark,
     effectiveSiderTheme,
     shouldApplyInternalTheme,
+    hasControlledTheme,
+    hasPersistedTheme,
     updateThemeConfig,
     resetThemeConfig,
     wrapWithThemeProvider,
@@ -457,6 +462,8 @@ const AppLayoutWithTheme: React.FC<AppLayoutProps> = (props) => {
     defaultThemeConfig,
     onThemeConfigChange,
     applyThemeToProvider,
+    persistTheme,
+    themeStorageKey,
   });
 
   useLayoutThemeBroadcaster({
@@ -465,6 +472,7 @@ const AppLayoutWithTheme: React.FC<AppLayoutProps> = (props) => {
     resolvedThemeConfig,
     resolvedDark,
     writeStorageOnMount: shouldApplyInternalTheme,
+    persistRecord: persistTheme && hasPersistedTheme && !hasControlledTheme,
   });
 
   return wrapWithThemeProvider(
