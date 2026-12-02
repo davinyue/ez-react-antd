@@ -15,7 +15,11 @@ import defaultAppIcon from '../assets/app_icon.png';
 import { useConfig } from '../ConfigProvider';
 import { useResponsive } from '../Grid';
 import { useEzAppFeedback } from '../theme';
-import ThemeSwitcher, { useLayoutTheme } from '../ThemeSwitcher';
+import ThemeSwitcher, {
+  EZ_THEME_SYNC_STORAGE_KEY,
+  useLayoutTheme,
+  useLayoutThemeBroadcaster,
+} from '../ThemeSwitcher';
 import {
   DEFAULT_PORTAL_BORDER_RADIUS_OPTIONS,
   DEFAULT_PORTAL_THEME_COLORS,
@@ -119,13 +123,13 @@ const PortalTabContentSlot: React.FC<{
   tab: PortalTabItem;
   renderTabContent?: PortalLayoutProps['renderTabContent'];
   iframeTimeoutMs: number;
-  onRefresh: () => void;
-  onClose: () => void;
+  onRefreshTab: (key?: string) => void;
+  onCloseTab: (key: string) => void;
   onIframeLoad?: PortalLayoutProps['onIframeLoad'];
-}> = ({ tab, renderTabContent, iframeTimeoutMs, onRefresh, onClose, onIframeLoad }) => {
+}> = ({ tab, renderTabContent, iframeTimeoutMs, onRefreshTab, onCloseTab, onIframeLoad }) => {
   const customRendered = renderTabContent?.(tab, {
-    refresh: onRefresh,
-    close: onClose,
+    refresh: () => onRefreshTab(tab.key),
+    close: () => onCloseTab(tab.key),
   });
   if (customRendered !== undefined) {
     return <>{customRendered}</>;
@@ -184,6 +188,8 @@ const PortalLayoutInner = forwardRef<PortalLayoutRef, PortalLayoutInnerProps>((p
     themeRadiusOptions = DEFAULT_PORTAL_BORDER_RADIUS_OPTIONS,
     allowCustomPrimaryColor = true,
     themeSwitchTitle = '外观与主题',
+    syncThemeToIframe = true,
+    themeStorageKey = EZ_THEME_SYNC_STORAGE_KEY,
     resolvedThemeConfig,
     resolvedDark,
     effectiveSiderTheme,
@@ -556,6 +562,26 @@ const PortalLayoutInner = forwardRef<PortalLayoutRef, PortalLayoutInnerProps>((p
     activeTabKeyRef.current = activeTabKey;
     currentSystemIdRef.current = currentSystemId;
   }, [tabs, activeTabKey, currentSystemId]);
+
+  const { registerIframe, pruneIframes } = useLayoutThemeBroadcaster({
+    enabled: syncThemeToIframe,
+    storageKey: themeStorageKey,
+    resolvedThemeConfig,
+    resolvedDark,
+  });
+
+  // 清理已关闭页签对应的 iframe 与子窗口引用，避免内存泄漏
+  useEffect(() => {
+    pruneIframes(new Set(tabs.map((item) => item.key)));
+  }, [pruneIframes, tabs]);
+
+  const handleInternalIframeLoad = useCallback(
+    (iframe: HTMLIFrameElement, tab: PortalTabItem) => {
+      registerIframe(tab.key, iframe);
+      onIframeLoad?.(iframe, tab);
+    },
+    [onIframeLoad, registerIframe]
+  );
 
   useEffect(() => {
     if (!persistTabs || !hasInitialized || menus.length === 0) {
@@ -1007,9 +1033,9 @@ const PortalLayoutInner = forwardRef<PortalLayoutRef, PortalLayoutInnerProps>((p
             tab={tab}
             renderTabContent={renderTabContent}
             iframeTimeoutMs={iframeTimeoutMs}
-            onRefresh={() => refreshTab(tab.key)}
-            onClose={() => closeTab(tab.key)}
-            onIframeLoad={onIframeLoad}
+            onRefreshTab={refreshTab}
+            onCloseTab={closeTab}
+            onIframeLoad={handleInternalIframeLoad}
           />
         );
 
@@ -1023,10 +1049,10 @@ const PortalLayoutInner = forwardRef<PortalLayoutRef, PortalLayoutInnerProps>((p
     [
       closeTab,
       currentSystemId,
+      handleInternalIframeLoad,
       homeTab?.content,
       iframeTimeoutMs,
       menus,
-      onIframeLoad,
       openMenu,
       openTab,
       refreshTab,

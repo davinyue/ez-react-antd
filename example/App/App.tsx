@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Provider } from 'react-redux';
-import { BrowserRouter, Route, Routes, useNavigate, useSearchParams } from 'react-router';
+import { BrowserRouter, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
   Alert,
   App as AntdApp,
@@ -8,9 +8,7 @@ import {
   ConfigProvider as AntdConfigProvider,
   Tag,
   message,
-  theme as antdTheme,
 } from 'antd';
-import type { ThemeConfig } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import {
   AppstoreOutlined,
@@ -33,10 +31,10 @@ import {
   NoFoundPage,
   NotAuthorizedPage,
   useEzToken,
+  useSyncedLayoutTheme,
   type EzAntdConfig,
   type HeaderUserMenuItem,
   type LayoutThemeConfig,
-  type LayoutThemeMode,
   type MenuDef,
 } from 'ez-react-antd';
 import {
@@ -65,69 +63,7 @@ import './App.less';
 
 type ExampleShellMode = 'admin' | 'portal';
 
-interface ExampleThemeState {
-  colorPrimary: string;
-  mode: LayoutThemeMode;
-  dark: boolean;
-  siderTheme: 'dark' | 'light';
-  compact: boolean;
-  borderRadius: number;
-}
-
 const SHELL_MODE_STORAGE_KEY = 'ezExampleShellMode';
-const THEME_STORAGE_KEY = 'ezExampleAntdTheme';
-
-const DEFAULT_THEME_STATE: ExampleThemeState = {
-  colorPrimary: '#1677ff',
-  mode: 'light',
-  dark: false,
-  siderTheme: 'light',
-  compact: false,
-  borderRadius: 6,
-};
-
-/**
- * 判断系统是否处于暗色配色模式
- */
-function detectSystemDarkMode(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches;
-}
-
-/**
- * 读取本地持久化的示例主题配置（同源 iframe 可通过 storage 事件同步）
- */
-function readStoredThemeState(): ExampleThemeState {
-  if (typeof window === 'undefined') {
-    return DEFAULT_THEME_STATE;
-  }
-  try {
-    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (!raw) {
-      return DEFAULT_THEME_STATE;
-    }
-    const parsed = JSON.parse(raw) as Partial<ExampleThemeState>;
-    const mode: LayoutThemeMode =
-      parsed.mode === 'light' || parsed.mode === 'dark' || parsed.mode === 'system'
-        ? parsed.mode
-        : parsed.dark
-          ? 'dark'
-          : 'light';
-    const resolvedDark = mode === 'dark' || (mode === 'system' && detectSystemDarkMode());
-    return {
-      colorPrimary: typeof parsed.colorPrimary === 'string' ? parsed.colorPrimary : DEFAULT_THEME_STATE.colorPrimary,
-      mode,
-      dark: resolvedDark,
-      siderTheme: resolvedDark ? 'dark' : 'light',
-      compact: Boolean(parsed.compact),
-      borderRadius: typeof parsed.borderRadius === 'number' ? parsed.borderRadius : DEFAULT_THEME_STATE.borderRadius,
-    };
-  } catch {
-    return DEFAULT_THEME_STATE;
-  }
-}
 
 const INITIAL_EZ_CONFIG: EzAntdConfig = {
   request: mockRequest,
@@ -409,6 +345,7 @@ const ExampleShell: React.FC<ExampleShellProps> = ({
         themeConfig={layoutThemeConfig}
         onThemeConfigChange={onLayoutThemeConfigChange}
         applyThemeToProvider={false}
+        syncThemeFromParent={false}
         userInfo={{
           userName: layoutSettings.userName,
           avatar: layoutSettings.avatar,
@@ -464,15 +401,15 @@ const ExampleShell: React.FC<ExampleShellProps> = ({
 };
 
 interface AppRouterProps {
-  themeState: ExampleThemeState;
+  layoutThemeConfig: Required<LayoutThemeConfig>;
   systemDark: boolean;
-  onThemeStateChange: (patch: Partial<ExampleThemeState>) => void;
+  onLayoutThemeConfigChange: (nextConfig: Required<LayoutThemeConfig>) => void;
 }
 
 const AppRouter: React.FC<AppRouterProps> = ({
-  themeState,
+  layoutThemeConfig,
   systemDark,
-  onThemeStateChange,
+  onLayoutThemeConfigChange,
 }) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -507,30 +444,6 @@ const AppRouter: React.FC<AppRouterProps> = ({
     [navigate]
   );
 
-  const layoutThemeConfig = useMemo<LayoutThemeConfig>(
-    () => ({
-      mode: themeState.mode,
-      colorPrimary: themeState.colorPrimary,
-      compact: themeState.compact,
-      borderRadius: themeState.borderRadius,
-    }),
-    [themeState]
-  );
-
-  const handleLayoutThemeConfigChange = useCallback(
-    (nextConfig: Required<LayoutThemeConfig>) => {
-      onThemeStateChange({
-        mode: nextConfig.mode,
-        dark: nextConfig.siderTheme === 'dark',
-        siderTheme: nextConfig.siderTheme,
-        colorPrimary: nextConfig.colorPrimary,
-        compact: nextConfig.compact,
-        borderRadius: nextConfig.borderRadius,
-      });
-    },
-    [onThemeStateChange]
-  );
-
   const isStandalonePreviewSandbox =
     searchParams.get('embed') === '1' || searchParams.has('theme');
 
@@ -544,7 +457,7 @@ const AppRouter: React.FC<AppRouterProps> = ({
             systemDark={systemDark}
             portalThemeConfig={isStandalonePreviewSandbox ? undefined : layoutThemeConfig}
             onPortalThemeConfigChange={
-              isStandalonePreviewSandbox ? undefined : handleLayoutThemeConfigChange
+              isStandalonePreviewSandbox ? undefined : onLayoutThemeConfigChange
             }
           />
         }
@@ -557,14 +470,14 @@ const AppRouter: React.FC<AppRouterProps> = ({
               mode="shell"
               systemDark={systemDark}
               portalThemeConfig={layoutThemeConfig}
-              onPortalThemeConfigChange={handleLayoutThemeConfigChange}
+              onPortalThemeConfigChange={onLayoutThemeConfigChange}
               onSwitchToAdminShell={() => switchShell('admin')}
             />
           ) : (
             <ExampleShell
               isInIframe={isInIframe}
               layoutThemeConfig={layoutThemeConfig}
-              onLayoutThemeConfigChange={handleLayoutThemeConfigChange}
+              onLayoutThemeConfigChange={onLayoutThemeConfigChange}
               onSwitchToPortalShell={!isInIframe ? () => switchShell('portal') : undefined}
             />
           )
@@ -606,85 +519,65 @@ const ExampleThemeCssVars: React.FC = () => {
 };
 
 /**
- * 示例应用根组件
+ * 示例应用主题根容器（置于 BrowserRouter 内，在 /portal-preview 沙箱模式下彻底隔离宿主同步主题）
  */
-const App: React.FC = () => {
-  const [themeState, setThemeState] = useState<ExampleThemeState>(() => readStoredThemeState());
-  const [systemDark, setSystemDark] = useState<boolean>(() => detectSystemDarkMode());
+const ExampleAppRoot: React.FC = () => {
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return undefined;
-    }
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = (event: MediaQueryListEvent) => setSystemDark(event.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
+  const isStandalonePreviewSandbox =
+    location.pathname === '/portal-preview'
+    && (searchParams.get('embed') === '1' || searchParams.has('theme'));
 
-  const handleThemeStateChange = useCallback((patch: Partial<ExampleThemeState>) => {
-    setThemeState((prev) => {
-      const next = { ...prev, ...patch };
-      try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // 忽略存储受限异常
-      }
-      return next;
-    });
-  }, []);
+  const sandboxQueryTheme = searchParams.get('theme');
+  const sandboxFallbackConfig = useMemo<LayoutThemeConfig | undefined>(
+    () =>
+      isStandalonePreviewSandbox
+        ? { mode: sandboxQueryTheme === 'dark' ? 'dark' : 'light' }
+        : undefined,
+    [isStandalonePreviewSandbox, sandboxQueryTheme]
+  );
 
-  useEffect(() => {
-    if (typeof window === 'undefined') {
-      return undefined;
-    }
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key === THEME_STORAGE_KEY) {
-        setThemeState(readStoredThemeState());
-      }
-    };
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
-  }, []);
+  const { themeConfig, systemDark, antdThemeConfig, updateSyncedTheme } = useSyncedLayoutTheme({
+    enabled: !isStandalonePreviewSandbox,
+    syncBodyBackground: !isStandalonePreviewSandbox,
+    fallbackConfig: sandboxFallbackConfig,
+  });
 
-  const antdThemeConfig = useMemo<ThemeConfig>(() => {
-    const resolvedDark =
-      themeState.mode === 'dark' || (themeState.mode === 'system' && systemDark);
-    const algorithms = [resolvedDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm];
-    if (themeState.compact) {
-      algorithms.push(antdTheme.compactAlgorithm);
-    }
-    return {
-      algorithm: algorithms,
-      token: {
-        colorPrimary: themeState.colorPrimary,
-        colorInfo: themeState.colorPrimary,
-        colorLink: themeState.colorPrimary,
-        borderRadius: themeState.borderRadius,
-      },
-    };
-  }, [systemDark, themeState]);
+  const handleLayoutThemeConfigChange = useCallback(
+    (nextConfig: Required<LayoutThemeConfig>) => {
+      updateSyncedTheme(nextConfig);
+    },
+    [updateSyncedTheme]
+  );
 
   return (
-    <Provider store={exampleStore}>
-      <AntdConfigProvider locale={zhCN} theme={antdThemeConfig}>
-        <AntdApp>
-          <ExampleThemeCssVars />
-          <ConfigProvider value={INITIAL_EZ_CONFIG}>
-            <ExampleDemoProvider>
-              <BrowserRouter>
-                <AppRouter
-                  themeState={themeState}
-                  systemDark={systemDark}
-                  onThemeStateChange={handleThemeStateChange}
-                />
-              </BrowserRouter>
-            </ExampleDemoProvider>
-          </ConfigProvider>
-        </AntdApp>
-      </AntdConfigProvider>
-    </Provider>
+    <AntdConfigProvider locale={zhCN} theme={antdThemeConfig}>
+      <AntdApp>
+        <ExampleThemeCssVars />
+        <ConfigProvider value={INITIAL_EZ_CONFIG}>
+          <ExampleDemoProvider>
+            <AppRouter
+              layoutThemeConfig={themeConfig}
+              systemDark={systemDark}
+              onLayoutThemeConfigChange={handleLayoutThemeConfigChange}
+            />
+          </ExampleDemoProvider>
+        </ConfigProvider>
+      </AntdApp>
+    </AntdConfigProvider>
   );
 };
+
+/**
+ * 示例应用根组件（示范方案 B 根级接入 useSyncedLayoutTheme 与 PortalLayout / AppLayout 双向同域同步）
+ */
+const App: React.FC = () => (
+  <Provider store={exampleStore}>
+    <BrowserRouter>
+      <ExampleAppRoot />
+    </BrowserRouter>
+  </Provider>
+);
 
 export default App;

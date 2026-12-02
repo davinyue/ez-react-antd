@@ -6,7 +6,19 @@ import { ConfigProvider as AntdConfigProvider, theme as antdTheme } from 'antd';
 import { StyleProvider, createCache, extractStyle } from '@ant-design/cssinjs';
 import { ConfigProvider } from '../ConfigProvider';
 import * as rootExports from '../index';
-import { getLayoutPalette } from '../ThemeSwitcher';
+import {
+  EZ_THEME_SYNC_MESSAGE_TYPE,
+  EZ_THEME_SYNC_REQUEST_TYPE,
+  EZ_THEME_SYNC_STORAGE_KEY,
+  broadcastThemeToIframe,
+  buildAntdThemeFromLayoutConfig,
+  createThemeSyncMessage,
+  getLayoutPalette,
+  normalizeSyncComparableColor,
+  readSyncedLayoutTheme,
+  useSyncedLayoutTheme,
+  writeSyncedLayoutTheme,
+} from '../ThemeSwitcher';
 import AppLayout from './AppLayout';
 import MobileTabBar from './MobileTabBar';
 import type { MenuDef } from './SiderMenu';
@@ -47,8 +59,14 @@ const sampleMenus: MenuDef[] = [
 describe('AppLayout CSS-in-JS 主题适配', () => {
   const originalMatchMedia = window.matchMedia;
   const originalInnerWidth = window.innerWidth;
+  const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
+  let originalBodyBg = '';
+  let originalBodyColor = '';
 
   beforeEach(() => {
+    window.localStorage.clear();
+    originalBodyBg = document.body.style.backgroundColor;
+    originalBodyColor = document.body.style.color;
     Object.defineProperty(window, 'innerWidth', {
       configurable: true,
       writable: true,
@@ -67,6 +85,17 @@ describe('AppLayout CSS-in-JS 主题适配', () => {
   });
 
   afterEach(() => {
+    window.localStorage.clear();
+    document.body.style.backgroundColor = originalBodyBg;
+    document.body.style.color = originalBodyColor;
+    if (originalParentDescriptor) {
+      Object.defineProperty(window, 'parent', originalParentDescriptor);
+    } else {
+      Object.defineProperty(window, 'parent', {
+        configurable: true,
+        value: window,
+      });
+    }
     window.matchMedia = originalMatchMedia;
     Object.defineProperty(window, 'innerWidth', {
       configurable: true,
@@ -595,9 +624,17 @@ describe('AppLayout CSS-in-JS 主题适配', () => {
     expect(outerDarkContainer.querySelector('.portal_theme_switcher__hex')).toHaveTextContent('#1677FF');
   });
 
-  it('src/index.ts 同时导出 AppLayout 与向后兼容别名 AdminLayout，且不对外暴露内部模块 ThemeSwitcher、useLayoutTheme 与 PortalThemeSwitcher', () => {
+  it('src/index.ts 同时导出 AppLayout、AdminLayout 与方案 B 同域同步 API，且不对外暴露内部模块 ThemeSwitcher、useLayoutTheme 与 PortalThemeSwitcher', () => {
     expect(rootExports.AppLayout).toBe(AppLayout);
     expect(rootExports.AdminLayout).toBe(AppLayout);
+    expect(rootExports.useSyncedLayoutTheme).toBe(useSyncedLayoutTheme);
+    expect(rootExports.EZ_THEME_SYNC_STORAGE_KEY).toBe(EZ_THEME_SYNC_STORAGE_KEY);
+    expect(rootExports.EZ_THEME_SYNC_MESSAGE_TYPE).toBe(EZ_THEME_SYNC_MESSAGE_TYPE);
+    expect(rootExports.EZ_THEME_SYNC_REQUEST_TYPE).toBe(EZ_THEME_SYNC_REQUEST_TYPE);
+    expect(rootExports.readSyncedLayoutTheme).toBe(readSyncedLayoutTheme);
+    expect(rootExports.writeSyncedLayoutTheme).toBe(writeSyncedLayoutTheme);
+    expect(rootExports.buildAntdThemeFromLayoutConfig).toBe(buildAntdThemeFromLayoutConfig);
+    expect(rootExports.broadcastThemeToIframe).toBe(broadcastThemeToIframe);
     expect('ThemeSwitcher' in rootExports).toBe(false);
     expect('useLayoutTheme' in rootExports).toBe(false);
     expect('PortalThemeSwitcher' in rootExports).toBe(false);
@@ -782,5 +819,553 @@ describe('AppLayout CSS-in-JS 主题适配', () => {
         });
       }
     }
+  });
+
+  it('Plan A iframe 冷启动自动应用 localStorage 中的暗黑/主色/紧凑/圆角主题，同步并卸载还原 body 样式', () => {
+    document.body.style.backgroundColor = 'rgb(11, 22, 33)';
+    document.body.style.color = 'rgb(44, 55, 66)';
+
+    const parentPostMessage = vi.fn();
+    Object.defineProperty(window, 'parent', {
+      configurable: true,
+      value: { postMessage: parentPostMessage },
+    });
+
+    writeSyncedLayoutTheme({
+      mode: 'dark',
+      siderTheme: 'dark',
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    });
+
+    const expectedTokens = antdTheme.getDesignToken({
+      algorithm: [antdTheme.darkAlgorithm, antdTheme.compactAlgorithm],
+      token: {
+        colorPrimary: '#00b96b',
+        colorInfo: '#00b96b',
+        colorLink: '#00b96b',
+        borderRadius: 10,
+      },
+    });
+
+    const IframeTokenProbe = () => {
+      const { token } = antdTheme.useToken();
+      return (
+        <div
+          data-testid="cold-start-probe"
+          data-bg-layout={token.colorBgLayout}
+          data-color-primary={token.colorPrimary}
+          data-border-radius={String(token.borderRadius)}
+          data-control-height={String(token.controlHeight)}
+        />
+      );
+    };
+
+    const { unmount } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus}>
+            <IframeTokenProbe />
+          </AppLayout>
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    expect(parentPostMessage).toHaveBeenCalledWith(
+      {
+        type: EZ_THEME_SYNC_REQUEST_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+      },
+      window.location.origin,
+    );
+
+    const probe = screen.getByTestId('cold-start-probe');
+    expect(probe).toHaveAttribute('data-bg-layout', expectedTokens.colorBgLayout);
+    expect(probe).toHaveAttribute('data-color-primary', expectedTokens.colorPrimary);
+    expect(probe).toHaveAttribute('data-border-radius', String(expectedTokens.borderRadius));
+    expect(probe).toHaveAttribute('data-control-height', String(expectedTokens.controlHeight));
+
+    expect(normalizeSyncComparableColor(document.body.style.backgroundColor)).toBe(
+      normalizeSyncComparableColor(expectedTokens.colorBgLayout),
+    );
+    expect(normalizeSyncComparableColor(document.body.style.color)).toBe(
+      normalizeSyncComparableColor(expectedTokens.colorText),
+    );
+
+    unmount();
+    expect(document.body.style.backgroundColor).toBe('rgb(11, 22, 33)');
+    expect(document.body.style.color).toBe('rgb(44, 55, 66)');
+  });
+
+  it('Plan A iframe 实时响应同源 postMessage 与 StorageEvent，拒绝跨域消息，且切换主题时不卸载重建子组件', () => {
+    const parentPostMessage = vi.fn();
+    Object.defineProperty(window, 'parent', {
+      configurable: true,
+      value: { postMessage: parentPostMessage },
+    });
+
+    const onMount = vi.fn();
+    const onUnmount = vi.fn();
+    const lightDefaultTokens = antdTheme.getDesignToken({
+      algorithm: antdTheme.defaultAlgorithm,
+    });
+    const darkGreenTokens = antdTheme.getDesignToken({
+      algorithm: [antdTheme.darkAlgorithm, antdTheme.compactAlgorithm],
+      token: {
+        colorPrimary: '#00b96b',
+        colorInfo: '#00b96b',
+        colorLink: '#00b96b',
+        borderRadius: 10,
+      },
+    });
+    const lightPurpleTokens = antdTheme.getDesignToken({
+      algorithm: antdTheme.defaultAlgorithm,
+      token: {
+        colorPrimary: '#722ed1',
+        colorInfo: '#722ed1',
+        colorLink: '#722ed1',
+        borderRadius: 4,
+      },
+    });
+
+    const StatefulIframeChild = () => {
+      const [count, setCount] = useState(0);
+      const { token } = antdTheme.useToken();
+      useEffect(() => {
+        onMount();
+        return () => onUnmount();
+      }, []);
+      return (
+        <div
+          data-testid="live-iframe-probe"
+          data-bg-layout={token.colorBgLayout}
+          data-color-primary={token.colorPrimary}
+          data-border-radius={String(token.borderRadius)}
+        >
+          <span data-testid="live-iframe-count">{count}</span>
+          <button type="button" onClick={() => setCount((prev) => prev + 1)}>
+            子页面加一
+          </button>
+        </div>
+      );
+    };
+
+    render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus}>
+            <StatefulIframeChild />
+          </AppLayout>
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    expect(parentPostMessage).toHaveBeenCalledTimes(1);
+    expect(parentPostMessage).toHaveBeenCalledWith(
+      {
+        type: EZ_THEME_SYNC_REQUEST_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+      },
+      window.location.origin,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '子页面加一' }));
+    fireEvent.click(screen.getByRole('button', { name: '子页面加一' }));
+    expect(screen.getByTestId('live-iframe-count')).toHaveTextContent('2');
+    expect(onMount).toHaveBeenCalledTimes(1);
+    expect(onUnmount).not.toHaveBeenCalled();
+
+    // 严格拒绝跨域 postMessage
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: 'https://evil.example',
+          data: createThemeSyncMessage({
+            mode: 'dark',
+            siderTheme: 'dark',
+            resolvedDark: true,
+            colorPrimary: '#ff0000',
+            compact: true,
+            borderRadius: 2,
+          }),
+        }),
+      );
+    });
+    const probe = screen.getByTestId('live-iframe-probe');
+    expect(probe).toHaveAttribute('data-bg-layout', lightDefaultTokens.colorBgLayout);
+    expect(probe).toHaveAttribute('data-color-primary', lightDefaultTokens.colorPrimary);
+
+    // 同源 postMessage 动态切换为暗黑 + #00b96b + 紧凑 + 10px，子组件不卸载且计数保持
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: window.location.origin,
+          data: createThemeSyncMessage({
+            mode: 'dark',
+            siderTheme: 'dark',
+            resolvedDark: true,
+            colorPrimary: '#00b96b',
+            compact: true,
+            borderRadius: 10,
+          }),
+        }),
+      );
+    });
+    expect(probe).toHaveAttribute('data-bg-layout', darkGreenTokens.colorBgLayout);
+    expect(probe).toHaveAttribute('data-color-primary', darkGreenTokens.colorPrimary);
+    expect(probe).toHaveAttribute('data-border-radius', String(darkGreenTokens.borderRadius));
+    expect(screen.getByTestId('live-iframe-count')).toHaveTextContent('2');
+    expect(onMount).toHaveBeenCalledTimes(1);
+    expect(onUnmount).not.toHaveBeenCalled();
+
+    // StorageEvent 动态切换为浅色 + #722ed1 + 4px，子组件依然不卸载
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: EZ_THEME_SYNC_STORAGE_KEY,
+          newValue: JSON.stringify({
+            mode: 'light',
+            siderTheme: 'light',
+            resolvedDark: false,
+            colorPrimary: '#722ed1',
+            compact: false,
+            borderRadius: 4,
+          }),
+        }),
+      );
+    });
+    expect(probe).toHaveAttribute('data-bg-layout', lightPurpleTokens.colorBgLayout);
+    expect(probe).toHaveAttribute('data-color-primary', lightPurpleTokens.colorPrimary);
+    expect(probe).toHaveAttribute('data-border-radius', String(lightPurpleTokens.borderRadius));
+    expect(screen.getByTestId('live-iframe-count')).toHaveTextContent('2');
+    expect(onMount).toHaveBeenCalledTimes(1);
+    expect(onUnmount).not.toHaveBeenCalled();
+  });
+
+  it('Plan A + Plan B 冲突避让：外层 AntdConfigProvider 已匹配同步主题时自动退让且不覆写 body，并支持 syncThemeFromParent={false}', () => {
+    document.body.style.backgroundColor = 'rgb(1, 2, 3)';
+    document.body.style.color = 'rgb(4, 5, 6)';
+
+    const parentPostMessage = vi.fn();
+    Object.defineProperty(window, 'parent', {
+      configurable: true,
+      value: { postMessage: parentPostMessage },
+    });
+
+    writeSyncedLayoutTheme({
+      mode: 'dark',
+      siderTheme: 'dark',
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: true,
+      borderRadius: 10,
+    });
+
+    const outerExpectedTokens = antdTheme.getDesignToken({
+      algorithm: [antdTheme.darkAlgorithm, antdTheme.compactAlgorithm],
+      token: {
+        colorPrimary: '#00b96b',
+        borderRadius: 10,
+        colorInfo: '#faad14',
+      },
+    });
+    const overriddenInfoToken = antdTheme.getDesignToken({
+      algorithm: [antdTheme.darkAlgorithm, antdTheme.compactAlgorithm],
+      token: {
+        colorPrimary: '#00b96b',
+        colorInfo: '#00b96b',
+        borderRadius: 10,
+      },
+    }).colorInfo;
+
+    const YieldProbe = () => {
+      const { token } = antdTheme.useToken();
+      return (
+        <div
+          data-testid="yield-probe"
+          data-color-info={token.colorInfo}
+          data-color-primary={token.colorPrimary}
+        />
+      );
+    };
+
+    const { unmount } = render(
+      <AntdConfigProvider
+        theme={{
+          algorithm: [antdTheme.darkAlgorithm, antdTheme.compactAlgorithm],
+          token: {
+            colorPrimary: '#00b96b',
+            borderRadius: 10,
+            colorInfo: '#faad14',
+          },
+        }}
+      >
+        <ConfigProvider value={{}}>
+          <MemoryRouter initialEntries={['/dashboard']}>
+            <AppLayout menus={sampleMenus}>
+              <YieldProbe />
+            </AppLayout>
+          </MemoryRouter>
+        </ConfigProvider>
+      </AntdConfigProvider>,
+    );
+
+    const yieldProbe = screen.getByTestId('yield-probe');
+    expect(yieldProbe).toHaveAttribute('data-color-info', outerExpectedTokens.colorInfo);
+    expect(yieldProbe.getAttribute('data-color-info')).not.toBe(overriddenInfoToken);
+    expect(yieldProbe).toHaveAttribute('data-color-primary', outerExpectedTokens.colorPrimary);
+    expect(document.body.style.backgroundColor).toBe('rgb(1, 2, 3)');
+    expect(document.body.style.color).toBe('rgb(4, 5, 6)');
+    unmount();
+
+    // syncThemeFromParent={false} 时完全忽略 localStorage、postMessage 且不发送握手请求
+    parentPostMessage.mockClear();
+    const lightExpected = antdTheme.getDesignToken({
+      algorithm: antdTheme.defaultAlgorithm,
+      token: {
+        colorPrimary: '#1677ff',
+        borderRadius: 6,
+      },
+    });
+
+    const DisabledProbe = () => {
+      const { token } = antdTheme.useToken();
+      return (
+        <div
+          data-testid="disabled-sync-probe"
+          data-bg-layout={token.colorBgLayout}
+          data-color-primary={token.colorPrimary}
+        />
+      );
+    };
+
+    render(
+      <AntdConfigProvider
+        theme={{
+          algorithm: antdTheme.defaultAlgorithm,
+          token: { colorPrimary: '#1677ff', borderRadius: 6 },
+        }}
+      >
+        <ConfigProvider value={{}}>
+          <MemoryRouter initialEntries={['/dashboard']}>
+            <AppLayout menus={sampleMenus} syncThemeFromParent={false}>
+              <DisabledProbe />
+            </AppLayout>
+          </MemoryRouter>
+        </ConfigProvider>
+      </AntdConfigProvider>,
+    );
+
+    expect(parentPostMessage).not.toHaveBeenCalled();
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: window.location.origin,
+          data: createThemeSyncMessage({
+            mode: 'dark',
+            siderTheme: 'dark',
+            resolvedDark: true,
+            colorPrimary: '#00b96b',
+            compact: true,
+            borderRadius: 10,
+          }),
+        }),
+      );
+    });
+
+    const disabledProbe = screen.getByTestId('disabled-sync-probe');
+    expect(disabledProbe).toHaveAttribute('data-bg-layout', lightExpected.colorBgLayout);
+    expect(disabledProbe).toHaveAttribute('data-color-primary', lightExpected.colorPrimary);
+    expect(document.body.style.backgroundColor).toBe('rgb(1, 2, 3)');
+    expect(document.body.style.color).toBe('rgb(4, 5, 6)');
+  });
+
+  it('iframe 下 localStorage.getItem 抛 SecurityError 且 window.parent.postMessage 抛异常时仍正常渲染并可接收同源 postMessage 主题', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    });
+    const parentPostMessage = vi.fn(() => {
+      throw new Error('Blocked by restricted parent');
+    });
+    Object.defineProperty(window, 'parent', {
+      configurable: true,
+      value: { postMessage: parentPostMessage },
+    });
+
+    const lightDefaultTokens = antdTheme.getDesignToken({
+      algorithm: antdTheme.defaultAlgorithm,
+    });
+    const darkGreenTokens = antdTheme.getDesignToken({
+      algorithm: [antdTheme.darkAlgorithm, antdTheme.compactAlgorithm],
+      token: {
+        colorPrimary: '#00b96b',
+        colorInfo: '#00b96b',
+        colorLink: '#00b96b',
+        borderRadius: 10,
+      },
+    });
+
+    const RestrictedProbe = () => {
+      const { token } = antdTheme.useToken();
+      return (
+        <div
+          data-testid="restricted-iframe-probe"
+          data-bg-layout={token.colorBgLayout}
+          data-color-primary={token.colorPrimary}
+          data-border-radius={String(token.borderRadius)}
+          data-control-height={String(token.controlHeight)}
+        />
+      );
+    };
+
+    expect(() => {
+      render(
+        <ConfigProvider value={{}}>
+          <MemoryRouter initialEntries={['/dashboard']}>
+            <AppLayout menus={sampleMenus}>
+              <RestrictedProbe />
+            </AppLayout>
+          </MemoryRouter>
+        </ConfigProvider>,
+      );
+    }).not.toThrow();
+
+    expect(parentPostMessage).toHaveBeenCalledTimes(1);
+    const probe = screen.getByTestId('restricted-iframe-probe');
+    expect(probe).toHaveAttribute('data-bg-layout', lightDefaultTokens.colorBgLayout);
+    expect(probe).toHaveAttribute('data-color-primary', lightDefaultTokens.colorPrimary);
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: window.location.origin,
+          data: createThemeSyncMessage({
+            mode: 'dark',
+            siderTheme: 'dark',
+            resolvedDark: true,
+            colorPrimary: '#00b96b',
+            compact: true,
+            borderRadius: 10,
+          }),
+        }),
+      );
+    });
+
+    expect(probe).toHaveAttribute('data-bg-layout', darkGreenTokens.colorBgLayout);
+    expect(probe).toHaveAttribute('data-color-primary', darkGreenTokens.colorPrimary);
+    expect(probe).toHaveAttribute('data-border-radius', String(darkGreenTokens.borderRadius));
+    expect(probe).toHaveAttribute('data-control-height', String(darkGreenTokens.controlHeight));
+  });
+
+  it('顶层 AppLayout 未交互挂载时不覆写既有门户 localStorage，可响应子 iframe 握手并广播主题变更，且支持 syncThemeToIframe={false}', () => {
+    expect(window.parent).toBe(window);
+
+    const existingPortalPayload = {
+      mode: 'dark' as const,
+      siderTheme: 'dark' as const,
+      resolvedDark: true,
+      colorPrimary: '#722ed1',
+      compact: true,
+      borderRadius: 10,
+    };
+    writeSyncedLayoutTheme(existingPortalPayload);
+
+    const { unmount } = render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} appName="顶层广播端" />
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    // 独立无配置挂载时不应覆盖既有门户主题缓存
+    expect(readSyncedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(existingPortalPayload);
+
+    // 响应同源子 iframe 握手请求
+    const childWindow = { postMessage: vi.fn(), closed: false };
+    const handshakeEvent = new MessageEvent('message', {
+      origin: window.location.origin,
+      data: {
+        type: EZ_THEME_SYNC_REQUEST_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+      },
+    });
+    Object.defineProperty(handshakeEvent, 'source', {
+      configurable: true,
+      value: childWindow,
+    });
+    window.dispatchEvent(handshakeEvent);
+
+    expect(childWindow.postMessage).toHaveBeenCalledTimes(1);
+    expect(childWindow.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: EZ_THEME_SYNC_MESSAGE_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+        payload: expect.objectContaining({
+          mode: 'light',
+          siderTheme: 'light',
+          resolvedDark: false,
+          colorPrimary: '#1677ff',
+        }),
+      }),
+      window.location.origin,
+    );
+
+    // 切换暗黑外观与翡翠绿主色后，同步写入 localStorage 并广播给子窗口
+    childWindow.postMessage.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
+
+    const expectedUpdatedPayload = {
+      mode: 'dark',
+      siderTheme: 'dark',
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: false,
+      borderRadius: 6,
+    };
+    expect(readSyncedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(expectedUpdatedPayload);
+    expect(childWindow.postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: EZ_THEME_SYNC_MESSAGE_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+        payload: expectedUpdatedPayload,
+      }),
+      window.location.origin,
+    );
+    unmount();
+
+    // syncThemeToIframe={false} 时跳过握手应答、localStorage 写入与广播
+    window.localStorage.clear();
+    render(
+      <ConfigProvider value={{}}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout menus={sampleMenus} appName="禁用广播" syncThemeToIframe={false} />
+        </MemoryRouter>
+      </ConfigProvider>,
+    );
+
+    const disabledChild = { postMessage: vi.fn(), closed: false };
+    const disabledHandshake = new MessageEvent('message', {
+      origin: window.location.origin,
+      data: {
+        type: EZ_THEME_SYNC_REQUEST_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+      },
+    });
+    Object.defineProperty(disabledHandshake, 'source', {
+      configurable: true,
+      value: disabledChild,
+    });
+    window.dispatchEvent(disabledHandshake);
+
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
+
+    expect(disabledChild.postMessage).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBeNull();
   });
 });

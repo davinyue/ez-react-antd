@@ -3,6 +3,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App as AntdApp, ConfigProvider as AntdConfigProvider, message, theme as antdTheme } from 'antd';
 import { ConfigProvider } from '../ConfigProvider';
+import {
+  EZ_THEME_SYNC_MESSAGE_TYPE,
+  EZ_THEME_SYNC_REQUEST_TYPE,
+  EZ_THEME_SYNC_STORAGE_KEY,
+  readSyncedLayoutTheme,
+} from '../ThemeSwitcher';
 import PortalLayout from './PortalLayout';
 import type { PortalLayoutRef, PortalMenuItem, PortalTabItem } from './types';
 
@@ -129,6 +135,7 @@ describe('PortalLayout', () => {
   });
 
   afterEach(() => {
+    window.localStorage.clear();
     if (originalMatchMediaDescriptor) {
       Object.defineProperty(window, 'matchMedia', originalMatchMediaDescriptor);
     } else {
@@ -1775,5 +1782,326 @@ describe('PortalLayout', () => {
       compact: true,
       borderRadius: 10,
     });
+  });
+
+  it('writes initial theme to localStorage and broadcasts postMessage to loaded same-origin iframes on theme changes (Plan A)', () => {
+    const menus = createSampleMenus();
+    const { container } = render(<PortalLayout menus={menus} />);
+
+    // 挂载即同步初始主题到默认 localStorage key
+    expect(readSyncedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual({
+      mode: 'light',
+      siderTheme: 'light',
+      resolvedDark: false,
+      colorPrimary: '#1677ff',
+      compact: false,
+      borderRadius: 6,
+    });
+
+    // 打开同域 iframe 页签并触发 load
+    fireEvent.click(screen.getByText('基础管理'));
+    fireEvent.click(screen.getByText('用户管理'));
+
+    const iframe = container.querySelector('iframe[title="用户管理"]') as HTMLIFrameElement;
+    expect(iframe).not.toBeNull();
+    const iframePostMessage = vi.fn();
+    Object.defineProperty(iframe, 'contentWindow', {
+      configurable: true,
+      value: { postMessage: iframePostMessage },
+    });
+
+    fireEvent.load(iframe);
+    expect(iframePostMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: EZ_THEME_SYNC_MESSAGE_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+        payload: expect.objectContaining({
+          mode: 'light',
+          siderTheme: 'light',
+          resolvedDark: false,
+          colorPrimary: '#1677ff',
+        }),
+      }),
+      window.location.origin,
+    );
+
+    // 切换暗黑外观与翡翠绿主色，应同步更新 localStorage 并向已加载 iframe 定向广播 postMessage
+    iframePostMessage.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
+
+    const expectedPayload = {
+      mode: 'dark',
+      siderTheme: 'dark',
+      resolvedDark: true,
+      colorPrimary: '#00b96b',
+      compact: false,
+      borderRadius: 6,
+    };
+    expect(readSyncedLayoutTheme(EZ_THEME_SYNC_STORAGE_KEY)).toEqual(expectedPayload);
+    expect(iframePostMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: EZ_THEME_SYNC_MESSAGE_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+        payload: expectedPayload,
+        timestamp: expect.any(Number),
+      }),
+      window.location.origin,
+    );
+  });
+
+  it('replies to same-origin child handshake requests, pushes subsequent updates, prunes closed windows, and ignores cross-origin requests', () => {
+    const menus = createSampleMenus();
+    render(<PortalLayout menus={menus} />);
+
+    const dispatchHandshake = (origin: string, source: unknown, storageKey = EZ_THEME_SYNC_STORAGE_KEY) => {
+      const event = new MessageEvent('message', {
+        origin,
+        data: {
+          type: EZ_THEME_SYNC_REQUEST_TYPE,
+          storageKey,
+        },
+      });
+      Object.defineProperty(event, 'source', {
+        configurable: true,
+        value: source,
+      });
+      window.dispatchEvent(event);
+    };
+
+    const evilChild = { postMessage: vi.fn(), closed: false };
+    dispatchHandshake('https://evil.example', evilChild);
+    expect(evilChild.postMessage).not.toHaveBeenCalled();
+
+    const sameOriginChild = { postMessage: vi.fn(), closed: false };
+    dispatchHandshake(window.location.origin, sameOriginChild);
+    expect(sameOriginChild.postMessage).toHaveBeenCalledTimes(1);
+    expect(sameOriginChild.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: EZ_THEME_SYNC_MESSAGE_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+        payload: expect.objectContaining({
+          mode: 'light',
+          resolvedDark: false,
+          colorPrimary: '#1677ff',
+        }),
+      }),
+      window.location.origin,
+    );
+
+    // 后续主题变更继续推送给已完成握手的同源子窗口
+    sameOriginChild.postMessage.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    expect(sameOriginChild.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: EZ_THEME_SYNC_MESSAGE_TYPE,
+        payload: expect.objectContaining({
+          mode: 'dark',
+          siderTheme: 'dark',
+          resolvedDark: true,
+        }),
+      }),
+      window.location.origin,
+    );
+
+    // 子窗口关闭后自动剔除，不再发送消息
+    sameOriginChild.postMessage.mockClear();
+    sameOriginChild.closed = true;
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
+    expect(sameOriginChild.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('disables storage write, iframe broadcast, and handshake reply when syncThemeToIframe={false}', () => {
+    const menus = createSampleMenus();
+    const { container } = render(
+      <PortalLayout menus={menus} initialMenuId="a-users" syncThemeToIframe={false} />,
+    );
+
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBeNull();
+
+    const iframe = container.querySelector('iframe[title="用户管理"]') as HTMLIFrameElement;
+    const iframePostMessage = vi.fn();
+    Object.defineProperty(iframe, 'contentWindow', {
+      configurable: true,
+      value: { postMessage: iframePostMessage },
+    });
+    fireEvent.load(iframe);
+
+    const childWindow = { postMessage: vi.fn(), closed: false };
+    const handshakeEvent = new MessageEvent('message', {
+      origin: window.location.origin,
+      data: {
+        type: EZ_THEME_SYNC_REQUEST_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+      },
+    });
+    Object.defineProperty(handshakeEvent, 'source', {
+      configurable: true,
+      value: childWindow,
+    });
+    window.dispatchEvent(handshakeEvent);
+
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+    fireEvent.click(screen.getByRole('button', { name: '切换全局主色为翡翠绿' }));
+
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBeNull();
+    expect(iframePostMessage).not.toHaveBeenCalled();
+    expect(childWindow.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('isolates both localStorage and postMessage channel when custom themeStorageKey is specified', () => {
+    const menus = createSampleMenus();
+    const customKey = 'custom-portal:theme-channel';
+    const { container } = render(
+      <PortalLayout menus={menus} initialMenuId="a-users" themeStorageKey={customKey} />,
+    );
+
+    expect(window.localStorage.getItem(EZ_THEME_SYNC_STORAGE_KEY)).toBeNull();
+    expect(readSyncedLayoutTheme(customKey)).toMatchObject({
+      mode: 'light',
+      colorPrimary: '#1677ff',
+    });
+
+    const iframe = container.querySelector('iframe[title="用户管理"]') as HTMLIFrameElement;
+    const iframePostMessage = vi.fn();
+    Object.defineProperty(iframe, 'contentWindow', {
+      configurable: true,
+      value: { postMessage: iframePostMessage },
+    });
+    fireEvent.load(iframe);
+    expect(iframePostMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: EZ_THEME_SYNC_MESSAGE_TYPE,
+        storageKey: customKey,
+      }),
+      window.location.origin,
+    );
+
+    // 默认通道握手请求被忽略，匹配 customKey 的握手请求正常应答
+    const defaultChannelChild = { postMessage: vi.fn(), closed: false };
+    const customChannelChild = { postMessage: vi.fn(), closed: false };
+
+    const defaultEvent = new MessageEvent('message', {
+      origin: window.location.origin,
+      data: {
+        type: EZ_THEME_SYNC_REQUEST_TYPE,
+        storageKey: EZ_THEME_SYNC_STORAGE_KEY,
+      },
+    });
+    Object.defineProperty(defaultEvent, 'source', {
+      configurable: true,
+      value: defaultChannelChild,
+    });
+    window.dispatchEvent(defaultEvent);
+    expect(defaultChannelChild.postMessage).not.toHaveBeenCalled();
+
+    const customEvent = new MessageEvent('message', {
+      origin: window.location.origin,
+      data: {
+        type: EZ_THEME_SYNC_REQUEST_TYPE,
+        storageKey: customKey,
+      },
+    });
+    Object.defineProperty(customEvent, 'source', {
+      configurable: true,
+      value: customChannelChild,
+    });
+    window.dispatchEvent(customEvent);
+    expect(customChannelChild.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: EZ_THEME_SYNC_MESSAGE_TYPE,
+        storageKey: customKey,
+      }),
+      window.location.origin,
+    );
+  });
+
+  it('does not emit duplicate postMessage broadcasts across unrelated rerenders with inline themeConfig object literals', () => {
+    const menus = createSampleMenus();
+    const { container, rerender } = render(
+      <PortalLayout
+        menus={menus}
+        initialMenuId="a-users"
+        appName="门户一"
+        themeConfig={{ mode: 'dark', colorPrimary: '#00b96b' }}
+      />,
+    );
+
+    const iframe = container.querySelector('iframe[title="用户管理"]') as HTMLIFrameElement;
+    const iframePostMessage = vi.fn();
+    Object.defineProperty(iframe, 'contentWindow', {
+      configurable: true,
+      value: { postMessage: iframePostMessage },
+    });
+    fireEvent.load(iframe);
+    expect(iframePostMessage).toHaveBeenCalledTimes(1);
+
+    // 传入全新内联对象字面量（值未变）与无关属性变更，不应重复触发广播
+    iframePostMessage.mockClear();
+    rerender(
+      <PortalLayout
+        menus={menus}
+        initialMenuId="a-users"
+        appName="门户二"
+        themeConfig={{ mode: 'dark', colorPrimary: '#00b96b' }}
+      />,
+    );
+    expect(iframePostMessage).not.toHaveBeenCalled();
+  });
+
+  it('clears previous child window references when themeStorageKey switches from channel-A to channel-B', () => {
+    const menus = createSampleMenus();
+    const { rerender } = render(<PortalLayout menus={menus} themeStorageKey="channel-A" />);
+
+    const dispatchHandshake = (source: unknown, storageKey: string) => {
+      const event = new MessageEvent('message', {
+        origin: window.location.origin,
+        data: {
+          type: EZ_THEME_SYNC_REQUEST_TYPE,
+          storageKey,
+        },
+      });
+      Object.defineProperty(event, 'source', {
+        configurable: true,
+        value: source,
+      });
+      window.dispatchEvent(event);
+    };
+
+    const childA = { postMessage: vi.fn(), closed: false };
+    dispatchHandshake(childA, 'channel-A');
+    expect(childA.postMessage).toHaveBeenCalledTimes(1);
+    expect(childA.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: EZ_THEME_SYNC_MESSAGE_TYPE,
+        storageKey: 'channel-A',
+      }),
+      window.location.origin,
+    );
+
+    // 切换通道到 channel-B 后，旧通道子窗口应被清理，后续 channel-B 主题变更不再发往 childA
+    childA.postMessage.mockClear();
+    rerender(<PortalLayout menus={menus} themeStorageKey="channel-B" />);
+
+    const childB = { postMessage: vi.fn(), closed: false };
+    dispatchHandshake(childB, 'channel-B');
+    expect(childB.postMessage).toHaveBeenCalledTimes(1);
+
+    childB.postMessage.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: '切换为暗黑外观' }));
+
+    expect(childA.postMessage).not.toHaveBeenCalled();
+    expect(childB.postMessage).toHaveBeenCalledTimes(1);
+    expect(childB.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: EZ_THEME_SYNC_MESSAGE_TYPE,
+        storageKey: 'channel-B',
+        payload: expect.objectContaining({
+          mode: 'dark',
+          resolvedDark: true,
+        }),
+      }),
+      window.location.origin,
+    );
   });
 });

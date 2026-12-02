@@ -25,6 +25,9 @@ export function parseColorToRgba(color: string): RgbaTuple | null {
 
   if (trimmed.startsWith('#')) {
     const hex = trimmed.slice(1);
+    if (!/^[0-9a-f]+$/.test(hex)) {
+      return null;
+    }
     if (hex.length === 3 || hex.length === 4) {
       const r = parseInt(hex[0] + hex[0], 16);
       const g = parseInt(hex[1] + hex[1], 16);

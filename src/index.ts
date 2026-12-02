@@ -66,6 +66,16 @@ export {
     isDarkThemeToken,
     isDarkColor,
 } from './theme';
+export {
+    EZ_THEME_SYNC_STORAGE_KEY,
+    EZ_THEME_SYNC_MESSAGE_TYPE,
+    EZ_THEME_SYNC_REQUEST_TYPE,
+    readSyncedLayoutTheme,
+    writeSyncedLayoutTheme,
+    buildAntdThemeFromLayoutConfig,
+    broadcastThemeToIframe,
+    useSyncedLayoutTheme,
+} from './ThemeSwitcher';
 
 // 类型导出
 export type { WidthType, GridProp, UseResponsiveResult } from './Grid';
@@ -135,6 +145,13 @@ export type {
     UseEzStyleResult,
     EzAppFeedback,
 } from './theme';
+export type {
+    LayoutThemeSyncPayload,
+    LayoutThemeSyncMessage,
+    LayoutThemeSyncRequestMessage,
+    UseSyncedLayoutThemeOptions,
+    UseSyncedLayoutThemeResult,
+} from './ThemeSwitcher';
 
 // 重新导出 antd 常用类型,确保类型一致性
 export type { TableColumnsType as ColumnsType, TableColumnType as ColumnType, TableProps } from 'antd';

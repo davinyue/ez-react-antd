@@ -333,6 +333,10 @@ export interface PortalLayoutProps extends PortalHeaderMenuProps {
   onThemeConfigChange?: (config: Required<PortalThemeConfig>) => void;
   /** 是否由 PortalLayout 内部包裹 Ant Design ConfigProvider 自动应用主题，默认 true；仅在显式配置或用户交互后生效，不覆盖外部既有主题 */
   applyThemeToProvider?: boolean;
+  /** 是否将门户当前主题自动同步至同域 iframe 子应用（localStorage + 同源 postMessage 双通道），默认 true；局部沙箱预览或业务自管广播时可设为 false */
+  syncThemeToIframe?: boolean;
+  /** 同域主题同步共享 localStorage key 与 postMessage 通道标识，默认 EZ_THEME_SYNC_STORAGE_KEY */
+  themeStorageKey?: string;
   /** 自定义主题切换器外露主色预设色板 */
   themeColorPresets?: readonly PortalThemeColorPreset[];
   /** 自定义主题切换器圆角选项（px） */

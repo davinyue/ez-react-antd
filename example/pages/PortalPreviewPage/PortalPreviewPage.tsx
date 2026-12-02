@@ -1260,6 +1260,7 @@ const PortalPreviewPage: React.FC<PortalPreviewPageProps> = ({
         theme={portalThemeConfig ? undefined : theme}
         themeConfig={portalThemeConfig}
         applyThemeToProvider={!portalThemeConfig}
+        syncThemeToIframe={Boolean(portalThemeConfig)}
         onThemeChange={(nextTheme) => {
           setTheme(nextTheme);
           appendLog('onThemeChange', `theme=${nextTheme}`);

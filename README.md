@@ -1,25 +1,48 @@
-# Ez-React-Antd
+# ez-react-antd
 
-基于 **Ant Design 6.x** 与 **React 18/19** 的业务组件库（当前版本 `0.4.0`），提供开箱即用的企业级中后台组件、权限控制能力与高阶组件。
+基于 **Ant Design 6.x**、**React 18/19** 与 **`@ant-design/cssinjs`** 的企业级中后台业务组件库（当前版本 `0.4.1`），提供单应用与多系统门户双布局体系、运行时主题自定义、全端响应式交互、权限控制以及与 Redux / React Router 深度协同的高频业务组件。
 
-## ✨ 特性
+---
 
-- 🎨 **基于 Ant Design 6.x** - 适配 Ant Design 6.x 与 `@ant-design/icons` 6.x
-- 📦 **开箱即用** - 26+ 业务组件、Hooks 与 HOC，覆盖中后台高频场景
-- 🔥 **TypeScript** - 完整的类型定义（TypeScript 6.x）和 JSDoc 注释
-- 🎯 **零依赖打包** - ES Module + Peer Dependencies 模式，避免重复打包与多实例冲突
-- 🌈 **自动样式注入** - 构建产物自动注入 CSS（同时保留 `ez-react-antd/style.css` 入口）
-- 📱 **响应式设计** - 自动适配桌面端、平板端与移动端（表格卡片化、底部导航栏、移动筛选抽屉与操作面板）
-- 🔗 **Redux 与权限集成** - 与 Redux / React Router 深度协同，内置路由与功能点权限控制
+## 核心特性
 
-## 📋 版本与依赖兼容性
+- **原生 Ant Design 6 主题自定义**：全量组件基于 `@ant-design/cssinjs` 构建样式，支持运行时动态切换全局主色（`colorPrimary` / `colorInfo` / `colorLink`）、亮暗算法（`defaultAlgorithm` / `darkAlgorithm`）、紧凑模式（`compactAlgorithm`）、圆角、自定义 `prefixCls` 与嵌套多主题隔离。
+- **双层企业布局体系**：内置 `AppLayout`（单应用/门户子应用壳层，原 `AdminLayout`）与 `PortalLayout`（多系统聚合门户与多页签保活壳层），共用统一配色体系与全功能主题切换器（主色快切、浅色/暗黑/跟随系统、自定义取色、紧凑密度与圆角），且 `AppLayout` 嵌入门户 `iframe` 时自动脱壳。
+- **全端响应式体验**：桌面、平板与移动端自适应切换——涵盖 `AppLayout` 移动端底部滑动导航与多级子菜单抽屉、`RemoteTable` 卡片视图、`SearchBar` 轻量筛选与移动抽屉、`TableActions` 底部操作面板。
+- **权限与数据流协同**：提供 `ConfigProvider`、`Auth`、`FeaturePoint` 与 5 个 HOC，开箱衔接 React Router 路由鉴权与 Redux 远程分页/搜索流程。
+- **零依赖 ESM 打包与完整 TypeScript**：采用 Peer Dependencies 模式避免多实例冲突，所有组件、Hook、HOC 与工具函数均提供完整的 TypeScript 6 类型定义与 JSDoc 注释。
 
-### Peer Dependencies 兼容范围（与 `package.json` 一致）
+---
 
-| 依赖包 | 版本要求 | 说明 |
+## 目录
+
+- [版本与依赖兼容性](#版本与依赖兼容性)
+- [安装](#安装)
+- [快速开始](#快速开始)
+- [主题自定义与 CSS-in-JS](#主题自定义与-css-in-js)
+  - [同域宿主布局与 iframe 子系统主题同步](#同域宿主布局与-iframe-子系统主题同步)
+- [组件文档](#组件文档)
+  - [布局与响应式](#布局与响应式)
+  - [核心配置与权限](#核心配置与权限)
+  - [数据展示组件](#数据展示组件)
+  - [表单与选择器组件](#表单与选择器组件)
+  - [基础 UI、页面路由与反馈](#基础-ui页面路由与反馈)
+  - [高阶组件（HOC）](#高阶组件hoc)
+- [从 AdminLayout 迁移至 AppLayout](#从-adminlayout-迁移至-applayout)
+- [本地开发与脚本](#本地开发与脚本)
+- [TypeScript、浏览器支持与协议](#typescript浏览器支持与协议)
+
+---
+
+## 版本与依赖兼容性
+
+### Peer Dependencies（与 `package.json` 保持一致）
+
+| 依赖包 | 版本范围 | 说明 |
 |---|---|---|
 | `react` / `react-dom` | `>=18 <20` | 必需（支持 React 18 / 19） |
 | `antd` | `>=6 <7` | 必需 |
+| `@ant-design/cssinjs` | `>=2 <3` | 必需（运行时样式与主题隔离引擎） |
 | `@ant-design/icons` | `>=6 <7` | 必需 |
 | `react-router` | `>=7 <9` | 必需（支持 React Router 7 / 8） |
 | `react-redux` | `>=9 <10` | 必需 |
@@ -29,13 +52,13 @@
 | `@fortawesome/free-regular-svg-icons` | `>=6 <8` | 可选（`IconSelect` / `IconShow`） |
 | `@fortawesome/react-fontawesome` | `>=3 <4` | 可选（`IconSelect` / `IconShow`） |
 | `react-select` | `>=5 <6` | 可选（`IconSelect`） |
-| `react-window` | `>=2 <3` | 可选（`IconSelect`） |
+| `react-window` | `>=2 <3` | 可选（`IconSelect` 虚拟滚动） |
 | `antd-img-crop` | `>=4 <5` | 可选（`ImageUpload` 裁剪功能） |
 
-### 当前开发环境基准版本
+### 开发环境基准版本
 
 - **React**：`^19.3.1`
-- **Ant Design**：`^6.7.2`（`@ant-design/icons` `^6.3.4`）
+- **Ant Design**：`^6.7.2`（`@ant-design/cssinjs` `^2.1.2`、`@ant-design/icons` `^6.3.4`）
 - **React Router**：`^8.5.3`
 - **Redux / React-Redux**：`^5.0.1` / `^9.3.1`
 - **TypeScript**：`^6.0.3`
@@ -43,91 +66,93 @@
 - **ESLint**：`^10.16.0`（原生 Flat Config）
 - **Storybook**：`^10.6.9`
 
-## 📦 安装
+---
 
-### 基础安装
+## 安装
 
 ```bash
+# 安装组件库
 npm install ez-react-antd
+
+# 安装必需的 Peer Dependencies
+npm install react react-dom antd @ant-design/cssinjs @ant-design/icons react-redux react-router redux
 ```
 
-### 必需的 Peer Dependencies
+按需安装可选依赖：
 
 ```bash
-npm install react react-dom antd @ant-design/icons react-redux react-router redux
-```
-
-### 可选依赖（按需安装）
-
-**IconSelect / IconShow 组件**
-
-```bash
+# 使用 IconSelect / IconShow 时安装
 npm install @fortawesome/fontawesome-svg-core @fortawesome/free-regular-svg-icons @fortawesome/free-solid-svg-icons @fortawesome/react-fontawesome react-select react-window
-```
 
-**ImageUpload 组件**
-
-```bash
+# 使用 ImageUpload 裁切能力时安装
 npm install antd-img-crop
 ```
 
-## 🚀 快速开始
+---
 
-### 1. 配置全局 Provider
+## 快速开始
 
-在应用入口配置 `ConfigProvider`：
+### 1. 配置应用入口
+
+推荐在外层同时挂载 Ant Design 的 `ConfigProvider` + `App`（使 `message` / `notification` / `Modal` 自动消费动态主题）与 `ez-react-antd` 的 `ConfigProvider`：
 
 ```tsx
+import { App as AntdApp, ConfigProvider as AntdConfigProvider, theme as antdTheme } from 'antd';
+import zhCN from 'antd/locale/zh_CN';
+import { BrowserRouter } from 'react-router';
 import { ConfigProvider } from 'ez-react-antd';
-import request from './utils/request'; // 你的请求工具
+import request from './utils/request';
 
-function App() {
+export function RootApp() {
   return (
-    <ConfigProvider value={{
-      request: {
-        getRequest: (url, params) => request.get(url, { params }),
-        postRequest: (url, data) => request.post(url, data),
-        putRequest: (url, data) => request.put(url, data),
-        deleteRequest: (url, params) => request.delete(url, { params }),
-      },
-      responseIsSuccess: (res) => res.status === 200 && res.data.code === 0,
-      upload: (url, formData) => request.post(url, formData),
-      isAuthenticated: () => true,
-      hasPermission: (permission) => checkPermission(permission),
-      hasRole: (role) => checkRole(role),
-      loginPath: '/login',
-      forbiddenPath: '/403',
-    }}>
-      <YourApp />
-    </ConfigProvider>
+    <AntdConfigProvider
+      locale={zhCN}
+      theme={{
+        algorithm: antdTheme.defaultAlgorithm,
+        token: {
+          colorPrimary: '#1677ff',
+          colorInfo: '#1677ff',
+          colorLink: '#1677ff',
+          borderRadius: 6,
+        },
+      }}
+    >
+      <AntdApp>
+        <ConfigProvider
+          value={{
+            request: {
+              getRequest: (url, params) => request.get(url, { params }),
+              postRequest: (url, data) => request.post(url, data),
+              putRequest: (url, data) => request.put(url, data),
+              deleteRequest: (url, params) => request.delete(url, { params }),
+            },
+            responseIsSuccess: (res) => res.status === 200 && res.data.code === 0,
+            upload: (url, formData) => request.post(url, formData),
+            isAuthenticated: () => Boolean(sessionStorage.getItem('token')),
+            hasPermission: (permission) => checkPermission(permission),
+            hasRole: (role) => checkRole(role),
+            loginPath: '/login',
+            forbiddenPath: '/403',
+          }}
+        >
+          <BrowserRouter>
+            <YourRoutes />
+          </BrowserRouter>
+        </ConfigProvider>
+      </AntdApp>
+    </AntdConfigProvider>
   );
 }
 ```
 
-### 2. 使用组件
+### 2. 使用布局与业务组件
 
 ```tsx
 import { HomeOutlined, UserOutlined } from '@ant-design/icons';
-import { RemoteTable, RemoteSelect, AppLayout } from 'ez-react-antd';
+import { AppLayout, RemoteSelect, RemoteTable } from 'ez-react-antd';
 
-// 远程表格
-<RemoteTable
-  modelName="user"
-  columns={columns}
-  queryParam={{ status: 'active' }}
-/>
-
-// 远程下拉选择
-<RemoteSelect
-  api="/api/users"
-  labelKey="name"
-  valueKey="id"
-  onChange={(value) => console.log(value)}
-/>
-
-// 应用布局
 <AppLayout
-  appName="管理系统"
+  appName="业务应用"
   menus={[
     { id: 'home', title: '首页', path: '/', icon: <HomeOutlined />, show: true },
     { id: 'users', title: '用户管理', path: '/users', icon: <UserOutlined />, show: true },
@@ -135,57 +160,300 @@ import { RemoteTable, RemoteSelect, AppLayout } from 'ez-react-antd';
   userInfo={{ userName: '张三', avatar: '/avatar.jpg' }}
   onLogout={handleLogout}
 >
-  <YourContent />
-</AppLayout>
+  <RemoteTable modelName="user" columns={columns} queryParam={{ status: 'active' }} />
+  <RemoteSelect api="/api/users" labelKey="name" valueKey="id" onChange={handleChange} />
+</AppLayout>;
 ```
 
-## 📚 组件文档
+---
 
-### 核心与权限组件
+## 主题自定义与 CSS-in-JS
+
+`ez-react-antd` 所有内置组件样式均通过 `@ant-design/cssinjs` 在运行时按作用域注入：
+
+- **无需手动引入样式文件**：导入组件即自动挂载对应作用域样式；`ez-react-antd/style.css` 保留为空占位文件以兼容历史项目引入。
+- **完整响应 Ant Design `ConfigProvider`**：支持 `token.colorPrimary` / `colorInfo` / `colorLink` / `borderRadius`、`algorithm`（`defaultAlgorithm` / `darkAlgorithm` / `compactAlgorithm` 组合）、动态 `prefixCls` / `iconPrefixCls` 以及页面局部嵌套多套主题互不污染。
+- **开箱即用与全站受控双模式**：
+  - `AppLayout` 与 `PortalLayout` 默认开启 `applyThemeToProvider={true}`：未交互时通过 `{ inherit: true }` 透明继承外层主题；用户通过侧栏底部主题切换器修改配置时，内部自动生效且保持组件树恒定（**不卸载业务页面或 `iframe`**）。
+  - 如需由应用最外层根 `AntdConfigProvider` 统一掌管全站主题（并持久化到 `localStorage`），传入 `themeConfig`、`onThemeConfigChange` 与 `applyThemeToProvider={false}` 即可实现双向同步。
+
+### 主题与样式工具导出
+
+业务侧如需编写与 `ez-react-antd` 同源的动态主题样式，可直接使用库导出的主题工具：
+
+| 导出项 | 说明 |
+|---|---|
+| `createEzStyle(componentName, styleFn, options?)` | 创建基于 `@ant-design/cssinjs` 的组件样式 Hook，入参注入 `{ token, antPrefixCls, iconPrefixCls, isDark }`，返回 `{ hashId, token, antPrefixCls, iconPrefixCls, isDark, cx }` |
+| `useEzToken()` | 读取当前生效的 Ant Design `token`、暗黑态 `isDark` 与前缀配置 |
+| `useEzAppFeedback()` | 优先消费 `<AntdApp>` 上下文的 `message` / `notification` / `modal`，在未包裹 `AntdApp` 时安全降级 |
+| `joinClassNames(...classes)` | 轻量类名拼接工具 |
+| `withAlpha(color, alpha)` / `mixColors(colorA, colorB, weight)` | 基于 Token 派生半透明色与混色 |
+| `isDarkThemeToken(token)` / `isDarkColor(color)` | 依据亮度准确判断当前主题或颜色是否为暗色 |
+
+```tsx
+import { createEzStyle, withAlpha } from 'ez-react-antd';
+
+const useCustomCardStyle = createEzStyle('CustomCard', ({ token, isDark }) => ({
+  '.custom_card': {
+    background: token.colorBgContainer,
+    border: `1px solid ${token.colorBorderSecondary}`,
+    borderRadius: token.borderRadiusLG,
+    boxShadow: isDark ? 'none' : `0 6px 20px ${withAlpha(token.colorPrimary, 0.12)}`,
+  },
+}));
+```
+
+### 同域宿主布局与 `iframe` 子系统主题同步
+
+无论是通过 **`PortalLayout`** 还是 **`AppLayout`** 以 `iframe` 形式集成同域下的多个子系统，组件库均默认提供 **「零配置内置同步 + 业务根级接管与异构扩展」** 双层机制（基于 `localStorage` 冷启动直读/`storage` 广播 + 严格校验同源 `origin === window.location.origin` 的 `postMessage` 握手与定向推送）：
+
+#### 1. 默认零配置（`ez-react-antd` 子系统开箱生效）
+
+- **宿主侧（`PortalLayout` / 顶层 `AppLayout`）**：两者均默认开启 `syncThemeToIframe={true}`，切换外观模式、全局主色、紧凑密度或圆角时自动写入共享存储并向同源子 `iframe` 广播（同时响应子 `iframe` 挂载时的握手拉取请求）。若用于独立沙箱预览，传入 `syncThemeToIframe={false}` 即可隔离不污染宿主缓存。
+- **子系统侧（`iframe` 内 `AppLayout`）**：当检测到运行在 `iframe` 中脱壳时，默认开启 `syncThemeFromParent={true}` 与 `syncBodyBackground={true}`，自动接收父布局（`PortalLayout` 或 `AppLayout`）主题并基于恒定 `<AntdConfigProvider>` + `<AntdApp component={false}>` 零卸载应用至子页面（同时同步 `document.body` 背景与文字色，卸载时自动还原）。
+
+#### 2. 业务根级接管（`useSyncedLayoutTheme`）
+
+若子系统存在脱离 `AppLayout` 的根级组件、全局自定义 CSS 变量，或宿主希望把主题持久化接入后端用户偏好接口，可直接在应用入口使用 `useSyncedLayoutTheme`：
+
+```tsx
+import { App as AntdApp, ConfigProvider as AntdConfigProvider } from 'antd';
+import zhCN from 'antd/locale/zh_CN';
+import { AppLayout, useSyncedLayoutTheme } from 'ez-react-antd';
+
+export function SubAppRoot() {
+  const { antdThemeConfig, themeConfig, updateSyncedTheme } = useSyncedLayoutTheme({
+    syncBodyBackground: true,
+  });
+
+  return (
+    <AntdConfigProvider locale={zhCN} theme={antdThemeConfig}>
+      <AntdApp>
+        {/* 外层已应用等价同步主题时，AppLayout 在 iframe 内会自动避让，也可显式传 syncThemeFromParent={false} */}
+        <AppLayout
+          menus={menus}
+          themeConfig={themeConfig}
+          onThemeConfigChange={(next) => updateSyncedTheme(next)}
+          applyThemeToProvider={false}
+        >
+          <YourRoutes />
+        </AppLayout>
+      </AntdApp>
+    </AntdConfigProvider>
+  );
+}
+```
+
+#### 3. 非 React / 非 `ez-react-antd` 异构同域子系统接入
+
+组件库公开了框架无关的标准同步协议，Vue、旧版 Antd 或原生页面可直接监听同一协议（约 15 行原生 JS）：
+
+- 共享 `localStorage` 键名：`EZ_THEME_SYNC_STORAGE_KEY`（默认 `'ez-react-antd:portal-theme'`）
+- 广播消息类型：`EZ_THEME_SYNC_MESSAGE_TYPE`（`'ez-react-antd:theme-sync'`）
+- 子窗口拉取握手类型：`EZ_THEME_SYNC_REQUEST_TYPE`（`'ez-react-antd:theme-request'`）
+- 载荷结构（`LayoutThemeSyncPayload`）：`{ mode, siderTheme, resolvedDark, colorPrimary, compact, borderRadius }`
+
+```js
+const STORAGE_KEY = 'ez-react-antd:portal-theme';
+const SAFE_ORIGIN =
+  window.location.origin && window.location.origin !== 'null' ? window.location.origin : null;
+
+function applyTheme(payload) {
+  if (!payload) return;
+  document.documentElement.dataset.theme = payload.resolvedDark ? 'dark' : 'light';
+  document.documentElement.style.setProperty('--app-primary', payload.colorPrimary);
+}
+
+// 1. 首屏读取最新主题
+try {
+  applyTheme(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'));
+} catch {}
+
+// 2. 监听同域 storage 与严格同源 postMessage 实时更新
+window.addEventListener('storage', (e) => {
+  if (e.storageArea && e.storageArea !== window.localStorage) return;
+  if (e.key === STORAGE_KEY && e.newValue) {
+    try { applyTheme(JSON.parse(e.newValue)); } catch {}
+  }
+});
+window.addEventListener('message', (e) => {
+  if (!SAFE_ORIGIN || e.origin !== SAFE_ORIGIN) return;
+  if (e.data?.type === 'ez-react-antd:theme-sync' && e.data?.storageKey === STORAGE_KEY) {
+    applyTheme(e.data.payload);
+  }
+});
+
+// 3. 可选：在禁用 localStorage 的无痕模式下向父门户主动握手拉取
+if (SAFE_ORIGIN && window.parent !== window) {
+  try {
+    window.parent.postMessage(
+      { type: 'ez-react-antd:theme-request', storageKey: STORAGE_KEY },
+      SAFE_ORIGIN
+    );
+  } catch {}
+}
+```
+
+**相关导出 API**：`useSyncedLayoutTheme`、`readSyncedLayoutTheme`、`writeSyncedLayoutTheme`、`buildAntdThemeFromLayoutConfig`、`broadcastThemeToIframe`、`EZ_THEME_SYNC_STORAGE_KEY`、`EZ_THEME_SYNC_MESSAGE_TYPE`、`EZ_THEME_SYNC_REQUEST_TYPE`。
+
+---
+
+## 组件文档
+
+### 布局与响应式
+
+#### `AppLayout` 与 `PortalLayout` 选型参考
+
+| 维度 | `AppLayout` | `PortalLayout` |
+|---|---|---|
+| **适用场景** | 单页业务应用、工作台、门户子应用 | 多业务系统统一聚合门户、多页签工作台 |
+| **路由 / 视图模式** | React Router 单主视图（`children`） | 顶部可拖拽多页签（`iframe` / 自定义 React 内容保活） |
+| **导航特色** | 左侧菜单 + 移动端底部 `MobileTabBar` 与多级子菜单抽屉 | 顶级业务系统切换器 + 左侧导航树 + 悬浮页签操作栏 |
+| **嵌套协作** | 顶层运行时支持向内嵌同域 `iframe` 广播主题；处于 `iframe` 中（`window.parent !== window`）时自动脱壳并同步父布局主题 | 作为外层总门户，通过 `iframe` 加载各子应用并默认同域广播主题 |
+| **主题与配色** | 两者共用内部全功能主题切换器与统一调色板，浅色外观下侧栏同步为浅色 | 同左 |
+
+---
+
+#### AppLayout
+
+单应用与门户子应用布局组件（原 `AdminLayout`，包根同时保留 `AdminLayout` 与 `AdminLayoutProp` 作为 `@deprecated` 向后兼容导出）。内置与 `PortalLayout` 视觉一致的全功能主题切换器、响应式侧边栏、菜单权限过滤、顶部用户菜单与移动端 `MobileTabBar`，并在 `iframe` 环境中自动脱壳。
+
+**主要 Props（`AppLayoutProps`）：**
+
+| 属性 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `menus` | `MenuDef[]` | — | 必需。侧边栏菜单树（支持 `id`、`title`、`path`、`icon`、`show`、`permission`、`role`、`childrens`、`parentId`） |
+| `appName` | `string` | `'System'` | 系统名称 |
+| `appIcon` | `string` | 内置图标 | 系统 Logo 地址 |
+| `userInfo` | `{ userName?: string; avatar?: string }` | — | 当前用户信息 |
+| `fileDownloadUrl` | `string` | — | 头像文件 ID 拼接前缀 |
+| `userMenuItems` / `onUserMenuClick` | `MenuProps['items']` / `MenuProps['onClick']` | — | 自定义用户下拉菜单项（展示于“退出”之前） |
+| `onLogout` / `onModifyPassword` | `() => void` | — | 退出登录 / 修改密码回调 |
+| `headerExtra` | `ReactNode` | — | 顶部用户信息左侧扩展区 |
+| `theme` / `defaultTheme` / `onThemeChange` | `LayoutTheme` | 跟随外层 | 受控/非受控明暗主题（浅色/暗黑与左侧栏强一致） |
+| `themeConfig` / `defaultThemeConfig` / `onThemeConfigChange` | `LayoutThemeConfig` | 跟随外层 | 全功能主题配置（`mode` / `siderTheme` / `colorPrimary` / `compact` / `borderRadius`） |
+| `applyThemeToProvider` | `boolean` | `true` | 是否由内部包裹 `AntdConfigProvider` 自动生效主题 |
+| `showThemeSwitch` | `boolean` | `true` | 是否展示侧栏底部主题切换器 |
+| `themeColorPresets` | `readonly LayoutThemeColorPreset[]` | 5 个默认主色 | 自定义外露与面板主色色板 |
+| `themeRadiusOptions` | `readonly number[]` | `[2, 6, 10]` | 自定义圆角选项（px） |
+| `allowCustomPrimaryColor` | `boolean` | `true` | 是否允许面板内使用自定义取色器 |
+| `themeSwitchTitle` | `ReactNode` | `'外观与主题'` | 主题展开面板标题 |
+| `syncThemeToIframe` | `boolean` | `true` | 作为顶层宿主运行时，是否将当前主题自动同步至内嵌同域 `iframe` 子应用 |
+| `syncThemeFromParent` | `boolean` | `true` | 处于同域 `iframe` 脱壳态时是否自动接收父布局主题（外层根级已同步时自动避让） |
+| `themeStorageKey` | `string` | `EZ_THEME_SYNC_STORAGE_KEY` | 同域主题同步共享 `localStorage` key 与 `postMessage` 通道标识 |
+| `syncBodyBackground` | `boolean` | `true` | `iframe` 自动接管主题时是否同步 `document.body` 背景色与文字色 |
+
+```tsx
+import { useState } from 'react';
+import { AppLayout, type LayoutThemeConfig } from 'ez-react-antd';
+
+const [themeConfig, setThemeConfig] = useState<LayoutThemeConfig>({
+  mode: 'light',
+  colorPrimary: '#1677ff',
+  compact: false,
+  borderRadius: 6,
+});
+
+<AppLayout
+  appName="订单工作台"
+  menus={menus}
+  themeConfig={themeConfig}
+  onThemeConfigChange={setThemeConfig}
+  userInfo={{ userName: '张三', avatar: '/avatar.jpg' }}
+  onLogout={handleLogout}
+>
+  <Routes />
+</AppLayout>;
+```
+
+---
+
+#### PortalLayout
+
+多业务系统聚合门户布局组件，支持业务系统下拉切换、左侧导航树、顶部多页签保活、`iframe` 超时检测与手动重试、右侧悬浮页签快捷栏、页签本地持久化、`PortalLayoutRef` 命令式控制以及与 `AppLayout` 一致的全功能主题切换器。
+
+**主要 Props（`PortalLayoutProps`）：**
+
+| 分组 | 核心属性 | 说明 |
+|---|---|---|
+| **导航与品牌** | `menus`、`appName`、`appIcon`、`onLogoClick`、`enableSystemSwitch`、`activeSystemId`、`defaultActiveSystemId`、`onSystemChange`、`checkMenuPermission` | 多业务系统树形菜单与权限过滤 |
+| **首页与页签** | `homeTab`、`renderHome`、`showHomeTab`、`initialMenuId`、`initialMenuParam`、`initialTab`、`showTopTabBar`、`showTabActionFloat`、`extraTabActions` | 首页与多页签保活控制 |
+| **持久化与异步就绪** | `ready`、`persistTabs`、`persistenceKey`、`restorePersistedTabs` | 异步加载菜单时建议先传 `ready={false}`，就绪后置为 `true` 避免空菜单覆盖缓存 |
+| **渲染与回调** | `iframeTimeoutMs`、`appendTimestamp`、`resolveMenuUrl`、`renderTabContent`、`getTabShareLink`、`onMenuClick`、`onTabChange`、`onTabOpen`、`onTabClose`、`onTabRefresh`、`onTabsChange`、`onIframeLoad`、`onCopyLink` | 支持 `iframe` / 新窗口 / 自定义 React 页签渲染 |
+| **主题与折叠** | `theme` / `defaultTheme` / `onThemeChange`、`themeConfig` / `defaultThemeConfig` / `onThemeConfigChange`、`applyThemeToProvider`、`syncThemeToIframe`、`themeStorageKey`、`showThemeSwitch`、`themeColorPresets`、`themeRadiusOptions`、`allowCustomPrimaryColor`、`themeSwitchTitle`、`collapsed` / `defaultCollapsed` / `onCollapsedChange`、`breakpointWidth`、`mobileBreakpointWidth` | 与 `AppLayout` 完全一致的受控/自治主题、同域 `iframe` 广播与响应式折叠能力 |
+| **插槽与头部** | `siderExtra`、`siderFooter`、`headerLeftExtra`、`headerRightRender`、`headerExtra`、`userInfo`、`userGreeting`、`userMenuItems`、`onUserMenuClick`、`onLogout`、`showLogout`、`logoutText` | 灵活扩展侧栏与顶栏内容 |
+
+**命令式实例方法（`PortalLayoutRef`）：**
+`openMenu`、`openTab`、`activateTab`、`closeTab`、`closeOtherTabs`、`closeAllTabs`、`refreshTab`、`setActiveSystem`、`setCollapsed`、`setTheme`、`setThemeConfig`、`getThemeConfig`、`getTabs`、`getActiveTabKey`。
+
+**配套子组件与工具导出：**
+- 子组件：`PortalHeaderMenu`、`PortalSiderMenu`、`PortalTopTabBar`、`PortalIframeContainer`、`PortalTabActionFloat`
+- 常量与工具：`PORTAL_LAYOUT_CONSTANTS`、`PORTAL_THEME`、`buildMenuIndex`、`buildMenuPath`、`normalizeMenuPathToCurrentOrigin`
+
+```tsx
+import { useRef } from 'react';
+import { PortalLayout, type PortalLayoutRef, type PortalMenuItem } from 'ez-react-antd';
+
+const portalRef = useRef<PortalLayoutRef>(null);
+
+<PortalLayout
+  ref={portalRef}
+  appName="统一门户平台"
+  menus={portalMenus}
+  persistTabs
+  ready={!loadingMenus}
+  renderHome={({ openMenu }) => (
+    <Button type="primary" onClick={() => openMenu('user-list')}>
+      打开用户管理
+    </Button>
+  )}
+  userInfo={{ userName: '管理员' }}
+  onLogout={handleLogout}
+/>;
+```
+
+---
+
+#### Grid 与 useResponsive
+
+基于 Ant Design 标准断点（`xs` / `sm` / `md` / `lg` / `xl` / `xxl`）的响应式容器组件与 Hook。
+
+- **`Grid` Props**：`onChange?: (type, width) => void`、`responsive?: WidthType | WidthType[]`、`debounceDelay?: number`（默认 `150`ms）、`style`
+- **`useResponsive()` 返回值**：`{ type, width, isMobile, isTablet, isDesktop, breakpoints }`
+
+```tsx
+import { Grid, useResponsive } from 'ez-react-antd';
+
+const { isMobile, type } = useResponsive();
+
+<Grid responsive={['lg', 'xl', 'xxl']}>
+  <DesktopOnlyPanel />
+</Grid>;
+```
+
+---
+
+### 核心配置与权限
 
 #### ConfigProvider
 
-全局配置提供者，为所有组件提供统一的请求、上传、登录态与权限校验能力，支持通过 `useConfig()` 读取并通过 `useUpdateConfig()` 动态更新。
+全局业务配置提供者，为全部远程请求、上传与权限组件提供统一上下文，支持通过 `useConfig()` 读取并通过 `useUpdateConfig()` 动态更新。
 
 **`value` 配置项（`EzAntdConfig`）：**
-- `request` - 请求方法对象（`getRequest`, `postRequest`, `putRequest`, `deleteRequest`）
-- `responseIsSuccess` - 判断响应是否成功的函数
-- `upload` - 文件上传方法
-- `isAuthenticated` - 判断用户是否已登录的函数
-- `hasPermission` - 权限校验函数（支持 `string | string[] | undefined | null`）
-- `hasRole` - 角色校验函数（支持 `string | string[] | undefined | null`）
-- `getRoutePermissions` - 动态获取路由权限映射表（`RoutePermissionMap`）
-- `getFeaturePointPermissions` - 动态获取功能点权限映射表（`FeaturePointPermissionMap`）
-- `loginPath` - 未登录跳转路径（默认 `'/login'`）
-- `forbiddenPath` - 无权限跳转路径（默认 `'/403'`）
+- `request`：`{ getRequest, postRequest, putRequest, deleteRequest }`
+- `responseIsSuccess`：判断接口业务响应是否成功
+- `upload`：文件上传方法 `(url, formData) => Promise<any>`
+- `isAuthenticated`：登录态校验函数
+- `hasPermission` / `hasRole`：权限与角色校验函数（支持 `string | string[] | undefined | null`）
+- `getRoutePermissions` / `getFeaturePointPermissions`：动态获取路由权限与功能点权限映射表
+- `loginPath`（默认 `'/login'`）/ `forbiddenPath`（默认 `'/403'`）
 
-同时导出权限工具函数：`getFirstAccessibleRoute`、`getRoutePermission`、`getFeaturePointPermission`、`hasRoutePermission`、`hasFeaturePointPermission`、`hasAuthPermission`。
-
-**示例:**
-
-```tsx
-<ConfigProvider value={{
-  request: requestInstance,
-  responseIsSuccess: (res) => res.status === 200,
-  upload: (url, formData) => axios.post(url, formData),
-  isAuthenticated: () => Boolean(sessionStorage.getItem('token')),
-  hasPermission: (perm) => checkPermission(perm),
-}}>
-  <App />
-</ConfigProvider>
-```
+**导出权限工具函数**：`getFirstAccessibleRoute`、`getRoutePermission`、`getFeaturePointPermission`、`hasRoutePermission`、`hasFeaturePointPermission`、`hasAuthPermission`。
 
 #### Auth
 
-权限/角色控制组件，依据 `ConfigProvider` 中的认证与权限方法控制子元素渲染。
-
-**Props:**
-- `permission` - 所需权限标识（`string | string[]`）
-- `role` - 所需角色标识（`string | string[]`）
-- `requireAuth` - 是否要求已登录（默认 `true`）
-- `children` - 子组件
-
-**示例:**
+按登录态、权限标识或角色控制子元素渲染：
+- **Props**：`permission?: string | string[]`、`role?: string | string[]`、`requireAuth?: boolean`（默认 `true`）、`children`
 
 ```tsx
 <Auth permission="user:edit" role={['admin', 'editor']}>
@@ -195,54 +463,13 @@ import { RemoteTable, RemoteSelect, AppLayout } from 'ez-react-antd';
 
 #### FeaturePoint
 
-功能点权限控制组件，按功能点编码 `code` 从 `getFeaturePointPermissions()` 查询规则并控制子元素显隐。
-
-**Props:**
-- `code` - 功能点编码（必需）
-- `children` - 子组件
-
-**示例:**
+按功能点编码 `code` 从 `getFeaturePointPermissions()` 查询规则并控制子元素显隐：
+- **Props**：`code: string`（必需）、`children`
 
 ```tsx
 <FeaturePoint code="user.create">
   <Button type="primary">新增用户</Button>
 </FeaturePoint>
-```
-
-#### AppLayout
-
-应用布局组件（原 `AdminLayout`，根导出仍保留 `AdminLayout` 与 `AdminLayoutProp` 作为向后兼容的 `@deprecated` 别名），与 `PortalLayout` 保持视觉一致并内置全功能 Plan-C 主题切换器（支持主色快切、亮色/暗色/跟随系统模式、自定义主色、紧凑密度与圆角定制，浅色模式下侧边栏同步切换为浅色，以及桌面端可折叠侧边栏、菜单权限过滤、自定义用户下拉菜单和移动端底部横向滑动导航 `MobileTabBar`）。
-
-**Props（`AppLayoutProps`）：**
-- `menus` - 菜单配置数组（`MenuDef[]`，字段包含 `id`、`title`、`path`、`icon`、`show`、`permission`、`role`、`childrens`、`parentId`）
-- `appName` - 系统名称（默认 `'System'`）
-- `appIcon` - 系统图标 URL（默认使用内置图标）
-- `userInfo` - 用户信息对象（`{ userName?: string; avatar?: string }`）
-- `onLogout` - 退出登录回调
-- `onModifyPassword` - 修改密码回调
-- `fileDownloadUrl` - 头像文件下载前缀 URL
-- `userMenuItems` - 自定义用户下拉菜单项（显示在退出项之前）
-- `onUserMenuClick` - 自定义用户下拉菜单点击回调
-- `headerExtra` - 顶部用户信息左侧的自定义扩展内容
-
-**示例:**
-
-```tsx
-import { HomeOutlined, UserOutlined } from '@ant-design/icons';
-import { AppLayout } from 'ez-react-antd';
-
-<AppLayout
-  appName="ERP系统"
-  appIcon="/logo.png"
-  menus={[
-    { id: 'home', title: '首页', path: '/', icon: <HomeOutlined />, show: true },
-    { id: 'users', title: '用户管理', path: '/users', icon: <UserOutlined />, show: true },
-  ]}
-  userInfo={{ userName: '张三', avatar: '/avatar.jpg' }}
-  onLogout={() => logout()}
->
-  <Routes />
-</AppLayout>
 ```
 
 ---
@@ -251,67 +478,36 @@ import { AppLayout } from 'ez-react-antd';
 
 #### RemoteTable
 
-从远程 API 加载分页数据的表格组件，与 Redux 集成，桌面端渲染 Ant Design 表格，移动端自动切换为卡片列表与移动端勾选工具条。
+与 Redux 集成的远程分页表格：桌面端渲染 Ant Design 表格，移动端自动切换为卡片视图与勾选工具条。
 
-**Props:**
-- `modelName` - Redux 模块名称（必需）
-- `columns` - 表格列配置（必需）
-- `queryParam` - 查询参数对象
-- `primaryKey` - 行主键字段名（默认 `'id'`）
-- `queryMethod` - 查询方法名（默认 `'getPageInfo'`）
-- `paramName` - 查询参数在 store 中的字段名（默认 `'queryParam'`）
-- `dataStore` - 分页数据在 store 中的字段名（默认 `'pageData'`）
-- `title` - 表格标题
-- `rowSelection` - 行选择配置（支持 `checkbox` / `radio` 及移动端同步勾选）
-- `expandable` - 展开配置
-- `showHeader` - 是否显示表头（默认 `true`）
-- `scrollSub` - 横向滚动条宽度补偿（默认 `0`）
-- `notShowLoading` - 不显示 loading（默认 `false`）
-- `locale` - 表格文案配置
-
-**示例:**
+- **核心 Props（`RemoteTableProp`）**：`modelName`（必需）、`columns`（必需）、`queryParam`、`primaryKey`（默认 `'id'`）、`queryMethod`（默认 `'getPageInfo'`）、`paramName`（默认 `'queryParam'`）、`dataStore`（默认 `'pageData'`）、`title`、`rowSelection`、`expandable`、`showHeader`（默认 `true`）、`scrollSub`（默认 `0`）、`notShowLoading`、`locale`。
 
 ```tsx
 <RemoteTable
   modelName="user"
-  columns={[
-    { title: '姓名', dataIndex: 'name' },
-    { title: '邮箱', dataIndex: 'email' },
-    { title: '操作', key: 'action', render: (_, record) => <TableActions record={record} actions={actions} /> },
-  ]}
+  columns={columns}
   queryParam={{ status: 'active' }}
-  rowSelection={{
-    type: 'checkbox',
-    onChange: (keys, rows) => console.log(keys, rows),
-  }}
+  rowSelection={{ type: 'checkbox', onChange: handleSelect }}
 />
 ```
 
 #### TableActions
 
-表格操作列组件，内置常用操作预设（`view`、`edit`、`delete`、`permission`、`authorisation`、`session`、`reset`、`setting`、`custom`），支持二次确认弹窗、权限/功能点过滤，以及移动端轻量胶囊按钮与底部操作面板（`MobileActionSheet`）自适应折叠。
+表格操作列组件，内置常用预设（`view`、`edit`、`delete`、`permission`、`authorisation`、`session`、`reset`、`setting`、`custom`），支持二次确认弹窗、权限/功能点过滤及移动端轻量胶囊与底部 `MobileActionSheet` 自动折叠。
 
-**Props:**
-- `actions` - 操作配置数组（`ActionConfig[]`）
-- `record` - 当前行记录
-- `className` - 自定义样式类名
-- `mobileMaxInline` - 移动端最大内联按钮数（未传时按容器宽度 Priority+ 自适应）
-- `mobileMode` - 展示模式（`'auto' | 'desktop' | 'mobile'`，默认 `'auto'`）
-- `mobileSheetTitle` - 移动端底部操作面板标题（默认 `'更多操作'`）
-
-**示例:**
+- **核心 Props（`TableActionsProps`）**：`actions: ActionConfig[]`、`record`、`className`、`mobileMaxInline`、`mobileMode`（`'auto' | 'desktop' | 'mobile'`，默认 `'auto'`）、`mobileSheetTitle`（默认 `'更多操作'`）。
 
 ```tsx
 <TableActions
   record={record}
   actions={[
-    { type: 'view', onClick: (row) => openDetail(row) },
-    { type: 'edit', featurePointCode: 'user.edit', onClick: (row) => openEdit(row) },
+    { type: 'view', onClick: openDetail },
+    { type: 'edit', featurePointCode: 'user.edit', onClick: openEdit },
     {
       type: 'delete',
       featurePointCode: 'user.delete',
       confirm: { title: '确认删除该记录？', okType: 'danger' },
-      onClick: (row) => removeRecord(row),
+      onClick: removeRecord,
     },
   ]}
 />
@@ -319,149 +515,32 @@ import { AppLayout } from 'ez-react-antd';
 
 #### RemoteTree
 
-远程数据树形控件，支持异步懒加载子节点、关键字搜索、外部刷新与节点增删改回调（可配合 `FeaturePoint` 控制操作按钮权限）。
+远程树形控件，支持异步懒加载子节点、关键字搜索、外部刷新与节点增删改（可绑定 `FeaturePoint` 权限码）。
 
-**Props:**
-- `api` - 数据请求接口 URL（必需）
-- `needQueryParam` - 是否需要查询参数才请求（默认 `false`）
-- `queryParam` - 查询参数
-- `defaultParam` - 默认参数（会合并到每次请求）
-- `labelKey` - 显示字段名（默认 `'name'`）
-- `valueKey` - 值字段名（默认 `'id'`）
-- `showSearch` - 是否显示顶部搜索框（默认 `false`）
-- `showAddSon` / `showEdit` / `showDelete` - 节点添加子级 / 编辑 / 删除按钮开关
-- `addSonMenuCode` / `editMenuCode` / `deleteMenuCode` - 对应的 `FeaturePoint` 权限编码
-- `onReady` - 组件挂载后回调，传出 `refresh()` 刷新方法
-- `onLoadSonData` - 加载子节点时的参数构造器
-- `onSelect` / `onSearch` - 选中节点 / 搜索回调
-- `onClickAddSon` / `onClickEdit` / `onClickDelete` - 节点增删改交互回调
-- `returnSourceData` - `onSelect` 是否返回原始数据对象（默认 `false`）
-- `titleRender` - 自定义节点标题渲染函数
-
-**示例:**
-
-```tsx
-<RemoteTree
-  api="/api/departments"
-  showSearch
-  showAddSon
-  showEdit
-  showDelete
-  returnSourceData
-  onSelect={(node) => console.log(node)}
-/>
-```
+- **核心 Props（`RemoteTreeProp`）**：`api`（必需）、`needQueryParam`、`queryParam`、`defaultParam`、`labelKey`（默认 `'name'`）、`valueKey`（默认 `'id'`）、`showSearch`、`showAddSon` / `showEdit` / `showDelete`、`addSonMenuCode` / `editMenuCode` / `deleteMenuCode`、`onReady`、`onLoadSonData`、`onSelect`、`onSearch`、`onClickAddSon` / `onClickEdit` / `onClickDelete`、`returnSourceData`、`titleRender`。
 
 #### IconSelect 与 IconShow
 
-图标选择器与展示组件，支持 Ant Design Icons、FontAwesome Solid（`fs$`）和 FontAwesome Regular（`fr$`），内置虚拟滚动与关键词检索，并支持继承 Ant Design `Form` 禁用状态。
+支持 Ant Design Icons、FontAwesome Solid（`fs$`）与 Regular（`fr$`）的虚拟滚动图标选择器及展示组件，支持继承 Ant Design `Form` 禁用态。
 
-**IconSelect Props:**
-- `value` - 当前选中的图标编码（如 `'antd$RocketOutlined'`、`'fs$faBolt'`）
-- `onChange` - 选中变化回调
-- `disabled` - 是否禁用（未设置时继承表单禁用态）
-
-**IconShow Props:**
-- `iconValue` - 图标编码
-- `style` - 自定义样式
-
-**示例:**
+- **`IconSelect` Props**：`value`、`onChange`、`disabled`
+- **`IconShow` Props**：`iconValue`、`style`
 
 ```tsx
-<IconSelect value={iconValue} onChange={setIconValue} />
-<IconShow iconValue={iconValue} style={{ fontSize: 20 }} />
+<IconSelect value={icon} onChange={setIcon} />
+<IconShow iconValue={icon} style={{ fontSize: 20 }} />
 ```
 
 ---
 
-### 表单组件
-
-#### RemoteSelect
-
-从远程 API 加载选项的下拉选择框，支持继承表单禁用态与 `SearchBar` 已选标签回显上报。
-
-**Props:**
-- `api` - 数据请求接口 URL（必需）
-- `labelKey` - 显示字段名（默认 `'name'`）
-- `valueKey` - 值字段名（默认 `'id'`）
-- `queryParam` - 查询参数对象
-- `needQueryParam` - 是否需要参数才请求（默认 `false`）
-- `placeholder` - 占位提示（默认 `'请选择'`）
-- `allowClear` - 允许清除（默认 `true`）
-- `showSearch` - 显示搜索（默认 `true`）
-- `selectedFirst` - 默认选中第一个（默认 `false`）
-- `metaDataInValue` - 返回原始数据（默认 `false`）
-- `labelBuilder` - 自定义选项标签渲染函数
-- `mode` - 选择模式（`'multiple' | 'tags'`）
-- `disabled` - 是否禁用
-- `onChange` - 选中变化回调
-- `onLoadingChange` - 加载状态变化回调
-
-**示例:**
-
-```tsx
-<RemoteSelect
-  api="/api/users"
-  labelKey="name"
-  valueKey="id"
-  queryParam={{ department: 'IT' }}
-  onChange={(value) => console.log(value)}
-  showSearch
-  allowClear
-/>
-```
-
-#### RemoteCascader
-
-远程级联选择器，支持异步懒加载子节点与 `initValue` 逐级自动回显。
-
-**Props:**
-- `api` - 数据请求接口 URL（必需）
-- `labelKey` - 显示字段名（默认 `'name'`）
-- `valueKey` - 值字段名（默认 `'id'`）
-- `queryParam` - 查询参数
-- `defaultParam` - 默认参数（会合并到每次请求）
-- `disabledValue` - 需要禁用的选项值
-- `initValue` - 初始路径值
-- `value` - 当前值
-- `placeholder` - 占位提示
-- `allowClear` - 允许清除
-- `disabled` - 是否禁用
-- `onChange` - 选中变化回调
-- `onLoadSonData` - 加载子节点参数构造函数
-
-**示例:**
-
-```tsx
-<RemoteCascader
-  api="/api/regions"
-  labelKey="name"
-  valueKey="code"
-  initValue={['110000', '110100']}
-  onChange={(values) => console.log(values)}
-  onLoadSonData={(option) => ({ parentId: option.value })}
-/>
-```
+### 表单与选择器组件
 
 #### SearchBar
 
-自适应搜索栏组件，与 Redux 集成；桌面/中屏（容器宽度 `>= 600px`）自动呈现单行 LightFilter + 更多筛选浮层与已生效条件 `ActiveFilterBar`，窄屏/移动端（`< 600px`）自动切换为紧凑快捷搜索条 + 底部筛选抽屉。
+与 Redux 集成的自适应搜索栏：宽屏（`>= 600px`）自动呈现单行轻量筛选 + 更多筛选浮层与已选条件条，窄屏/移动端（`< 600px`）自动切换为紧凑搜索条 + 底部筛选抽屉。
 
-**Props:**
-- `modelName` - Redux 模块名称（必需）
-- `moreItem` - **即将废弃（`@deprecated`）**：请直接将所有 `SearchBar.Item` 按优先级写在 `children` 中，组件会根据容器宽度自动折叠到筛选浮层或移动端抽屉
-- `addMenuIcon` - 自定义新增按钮图标（默认 `<PlusOutlined />`）
-- `showAddMenuIcon` - 是否展示新增按钮图标（默认 `true`）
-- `disabled` - 禁用所有按钮
-- `paramName` - 查询参数字段名（默认 `'queryParam'`）
-- `dataStore` - 数据存储字段名（默认 `'pageData'`）
-- `queryMethod` - 查询方法名（默认 `'getPageInfo'`）
-- `onValuesChange` - 表单值变化回调
-- `onSearch` - 搜索前数据处理函数
-- `showAddMenu` / `addMenuCode` / `addMenuName` / `onClickAdd` - 新增按钮控制与权限编码
-- `showDeleteMenu` / `deleteMenuCode` / `deleteMenuName` / `onClickDelete` - 删除按钮控制与权限编码
-
-**示例:**
+- **核心 Props（`SearchBarProps`）**：`modelName`（必需）、`paramName`、`dataStore`、`queryMethod`、`onValuesChange`、`onSearch`、`disabled`、`showAddMenu` / `addMenuCode` / `addMenuName` / `addMenuIcon` / `showAddMenuIcon` / `onClickAdd`、`showDeleteMenu` / `deleteMenuCode` / `deleteMenuName` / `onClickDelete`。
+- 注：`moreItem` 已标记 `@deprecated`，请将所有 `SearchBar.Item` 按优先级直接写在 `children` 中，组件会按容器宽度自动折叠。
 
 ```tsx
 <SearchBar modelName="user" showAddMenu addMenuCode="user.create" onClickAdd={handleAdd}>
@@ -474,349 +553,103 @@ import { AppLayout } from 'ez-react-antd';
 </SearchBar>
 ```
 
+#### RemoteSelect
+
+远程下拉选择框，支持搜索、首项自动选中、返回原始数据、自定义标签渲染、继承表单禁用态及与 `SearchBar` 回显联动。
+
+- **核心 Props（`RemoteSelectProp`）**：`api`（必需）、`labelKey`（默认 `'name'`）、`valueKey`（默认 `'id'`）、`queryParam`、`needQueryParam`、`placeholder`、`allowClear`、`showSearch`、`selectedFirst`、`metaDataInValue`、`labelBuilder`、`mode`（`'multiple' | 'tags'`）、`disabled`、`onChange`、`onLoadingChange`。
+
+#### RemoteCascader
+
+远程级联选择器，支持异步懒加载子节点与 `initValue` 逐级自动回显。
+
+- **核心 Props（`RemoteCascaderProp`）**：`api`（必需）、`labelKey`、`valueKey`、`queryParam`、`defaultParam`、`disabledValue`、`initValue`、`value`、`placeholder`、`allowClear`、`disabled`、`onChange`、`onLoadSonData`。
+
 #### ImageUpload
 
-图片上传组件，支持裁切、旋转、自定义上传和 Base64 模式，支持继承 Ant Design 表单禁用状态。
+图片上传组件，支持裁切、旋转、服务器上传或 Base64 模式，支持继承表单禁用态。
 
-**Props:**
-- `limit` - 张数限制（默认 `1`）
-- `aspect` - 裁切宽高比（默认 `1`）
-- `showGrid` - 显示裁切网格（默认 `true`）
-- `quality` - 图片质量 0-1（默认 `1`）
-- `rotationSlider` - 启用旋转
-- `cropShape` - 裁切形状（`'rect' | 'round'`，默认 `'rect'`）
-- `value` - 图片地址
-- `onChange` - 变化回调
-- `enabledUpload` - 启用上传到服务器（默认 `true`）
-- `disabled` - 是否禁用
-- `needCrop` - 是否需要裁剪（默认 `true`）
-- `uploadUrl` - 上传接口地址
+- **核心 Props（`ImageUploadProp`）**：`limit`（默认 `1`）、`aspect`（默认 `1`）、`showGrid`（默认 `true`）、`quality`（默认 `1`）、`rotationSlider`、`cropShape`（`'rect' | 'round'`）、`value`、`onChange`、`enabledUpload`（默认 `true`）、`disabled`、`needCrop`（默认 `true`）、`uploadUrl`。
 
-**示例:**
+#### 表格选择器系列
 
-```tsx
-<ImageUpload
-  value={imageUrl}
-  onChange={(url) => setImageUrl(url)}
-  uploadUrl="/api/upload"
-  cropShape="round"
-  aspect={1}
-/>
-```
-
-#### RemoteTableSelect
-
-表格选择器，在模态框中展示远程表格进行选择，已选项支持彩色标签展示、上下排序与删除。
-
-**Props:**
-- 继承 `RemoteTable` 的所有属性
-- `placeholder` - 占位提示
-- `limit` - 最大可选数量（`1` 时自动切换单选 Radio，默认无限制）
-- `labelKey` - 显示字段名（默认 `'name'`）
-- `labelRender` - 自定义标签渲染函数
-- `showSort` - 显示排序按钮（默认 `false`）
-- `disabled` - 是否禁用
-- `value` - 当前值
-- `onChange` - 变化回调
-
-**示例:**
-
-```tsx
-<RemoteTableSelect
-  modelName="product"
-  columns={columns}
-  labelKey="name"
-  limit={5}
-  showSort
-  onChange={(selected) => console.log(selected)}
-/>
-```
-
-#### DrawerRemoteTableSelect
-
-抽屉式表格选择器，内置 `Drawer` + `SearchBar` + `RemoteTable` 与底部已选汇总栏，移动端自动全宽铺满。
-
-**Props:**
-- 继承 `RemoteTable` 的所有属性
-- `limit` - 最大可选数量（`1` 时切换单选）
-- `open` - 是否打开抽屉
-- `onClose` - 关闭回调
-- `width` - 抽屉宽度
-- `title` - 抽屉标题
-- `onSearch` - 搜索回调
-- `returnSourceData` - 返回原始数据（默认 `false`）
-- `disabled` - 是否禁用
-- `value` - 当前值
-- `onChange` - 变化回调
-
-**示例:**
-
-```tsx
-<DrawerRemoteTableSelect
-  modelName="user"
-  columns={columns}
-  open={visible}
-  onClose={() => setVisible(false)}
-  title="选择用户"
-  limit={10}
-  onChange={(selected) => console.log(selected)}
-/>
-```
-
-#### RemoteModalSelect
-
-轻量模态框表格选择器，仅渲染触发按钮与弹窗表格，已选结果由业务侧自定义渲染。
-
-**Props:**
-- `primaryKey` - 主键字段（默认 `'id'`）
-- `limit` - 最大可选数量
-- `disabled` - 是否禁用
-- `onSubmit` - 提交回调
-- `value` - 当前值
-- `tableProp` - 表格属性配置（`RemoteTableProp`）
-
-**示例:**
-
-```tsx
-<RemoteModalSelect
-  tableProp={{
-    modelName: 'product',
-    columns: columns,
-  }}
-  limit={5}
-  onSubmit={(selected) => console.log(selected)}
-/>
-```
+| 组件 | 形态与定位 | 核心特有 Props |
+|---|---|---|
+| `RemoteTableSelect` | 弹窗表格选择 + 彩色已选标签展示（支持排序与删除） | 继承 `RemoteTableProp` + `placeholder`、`limit`（`1` 为单选）、`labelKey`、`labelRender`、`showSort`、`disabled`、`value`、`onChange` |
+| `DrawerRemoteTableSelect` | 抽屉内置 `SearchBar` + `RemoteTable` + 底部汇总栏（移动端全宽） | 继承 `RemoteTableProp` + `open`、`onClose`、`width`、`title`、`limit`、`onSearch`、`returnSourceData`、`disabled`、`value`、`onChange` |
+| `RemoteModalSelect` | 轻量弹窗选择器（仅渲染触发按钮与弹窗，结果由业务自定义渲染） | `tableProp: RemoteTableProp`、`primaryKey`、`limit`、`disabled`、`value`、`onSubmit` |
 
 ---
 
-### UI 与响应式组件
+### 基础 UI、页面路由与反馈
 
-#### Link
-
-行内链接组件，基于 `react-router` 的 `Link` 封装。
-
-**Props:**
-- `to` - 跳转路径（必需）
-- `children` - 子元素
-
-**示例:**
-
-```tsx
-<Link to="/dashboard">前往控制台</Link>
-```
-
-#### Loading
-
-局部加载组件，在内容上方叠加加载动画。
-
-**Props:**
-- `loading` - 是否显示加载状态（默认 `false`）
-- `children` - 子组件内容
-
-**示例:**
-
-```tsx
-<Loading loading={isLoading}>
-  <YourContent />
-</Loading>
-```
-
-#### ModalAvatar
-
-模态框头像组件，悬停提示并支持点击弹窗预览大图。
-
-**Props:**
-- `src` - 图片地址（必需）
-
-**示例:**
-
-```tsx
-<ModalAvatar src="/avatar.jpg" />
-```
-
-#### Drawer
-
-抽屉组件，基于 Ant Design `Drawer` 封装，提供头部返回式关闭按钮，并在设置 `footer` 时启用弹性内容高度。
-
-**Props:**
-- 继承 Ant Design `DrawerProps`
-- `closeTxt` - 关闭按钮文本（默认 `'关闭'`）
-- `showCloseButton` - 是否显示头部关闭按钮（默认 `true`）
-- `title` - 抽屉标题
-- `footer` - 底部栏内容
-- `onClose` - 关闭回调
-
-**示例:**
-
-```tsx
-<Drawer
-  open={visible}
-  title="详情"
-  onClose={handleClose}
-  closeTxt="返回"
->
-  <YourContent />
-</Drawer>
-```
-
-#### Grid 与 useResponsive
-
-响应式断点组件与 Hook，基于 Ant Design 标准断点（`xs` / `sm` / `md` / `lg` / `xl` / `xxl`）监听窗口变化。
-
-**Grid Props:**
-- `onChange` - 窗口尺寸变化回调 `(type, width) => void`
-- `responsive` - 仅在指定断点（或断点数组）下渲染子组件
-- `style` - 自定义样式
-- `debounceDelay` - 防抖延迟（默认 `150`ms）
-
-**useResponsive 返回值：**
-- `{ type, width, isMobile, isTablet, isDesktop, breakpoints }`
-
-**示例:**
-
-```tsx
-const { isMobile, type } = useResponsive();
-
-<Grid
-  onChange={(bp, width) => console.log(bp, width)}
-  responsive={['lg', 'xl', 'xxl']}
->
-  <DesktopContent />
-</Grid>
-```
-
----
-
-### 页面与路由组件
-
-#### ErrorPage / NoFoundPage / NotAuthorizedPage
-
-开箱即用的 500 / 404 / 403 结果页组件（已内置 `withRoute`，默认点击返回首页跳转 `'/'`）。
-
-**Props:**
-- `status` - 状态码（默认分别为 `'500'` / `'404'` / `'403'`）
-- `title` - 标题
-- `subTitle` - 副标题
-- `onBackHome` - 自定义返回首页回调
-
-**示例:**
-
-```tsx
-<ErrorPage onBackHome={() => navigate('/')} />
-<NoFoundPage onBackHome={() => navigate('/')} />
-<NotAuthorizedPage onBackHome={() => navigate('/')} />
-```
-
-#### Redirect
-
-路由重定向组件，支持条件重定向并自动保留查询参数与路由状态。
-
-**Props:**
-- `from` - 源路径（可选，不提供则无条件重定向）
-- `to` - 目标路径（必需）
-- `state` - 传递的状态
-
-**示例:**
-
-```tsx
-<Redirect from="/old-path" to="/new-path" />
-<Redirect to="/home" />
-```
-
----
-
-### 通知组件
-
-#### ErrorNotification
-
-错误通知内容组件，用于在 Ant Design `notification` 的 `description` 中显示格式化的错误信息。
-
-**Props:**
-- `data` - 错误数据对象（包含 `msg` 和可选 `code`）
-- `message` - 直接传递错误消息（优先级低于 `data.msg`）
-- `title` - 标题（默认 `'错误信息:'`）
-- `titleStyle` / `contentStyle` / `containerStyle` - 自定义样式
-
-**示例:**
-
-```tsx
-import { notification } from 'antd';
-import { ErrorNotification } from 'ez-react-antd';
-
-notification.error({
-  title: '错误代码: 500',
-  description: <ErrorNotification data={{ code: 500, msg: '服务器错误' }} />,
-  duration: 10,
-});
-```
+- **`Drawer`**：封装 Ant Design `Drawer`，内置头部返回式关闭按钮与 `footer` 弹性内容区；扩展 Props：`closeTxt`（默认 `'关闭'`）、`showCloseButton`（默认 `true`）。
+- **`Loading`**：局部加载蒙层组件；Props：`loading?: boolean`、`children`。
+- **`Link`**：基于 `react-router` `Link` 的行内链接组件；Props：`to`、`children`。
+- **`ModalAvatar`**：支持悬停提示与点击弹窗预览大图的头像组件；Props：`src`。
+- **`ErrorPage` / `NoFoundPage` / `NotAuthorizedPage`**：内置 500 / 404 / 403 结果页（默认返回 `'/'`）；Props：`status`、`title`、`subTitle`、`onBackHome`。
+- **`Redirect`**：路由重定向组件，保留查询参数与路由状态；Props：`from?`、`to`、`state?`。
+- **`ErrorNotification`**：配合 Ant Design `notification` 展示格式化错误信息的描述组件；Props：`data?: { msg?: string; code?: string | number }`、`message?`、`title?`、`titleStyle` / `contentStyle` / `containerStyle`。
 
 ---
 
 ### 高阶组件（HOC）
 
-- `withRoute` - 为类组件注入 `navigate`、`location`、`params`、`searchParams`、`setSearchParams`
-- `withRedux` - 将 Redux state 与 `dispatch` 映射到组件 props
-- `withEzAntdConfig` - 为类组件注入 `ezAntdConfig` 与 `updateEzAntdConfig`
-- `withAuth` - 按 `permission` / `role` 及登录态自动鉴权，未通过时重定向至 `loginPath` 或 `forbiddenPath`
-- `withRouteAuth` - 基于当前路由路径与 `getRoutePermissions()` 配置自动鉴权拦截
+| HOC | 作用 |
+|---|---|
+| `withRoute` | 为类组件注入 `navigate`、`location`、`params`、`searchParams`、`setSearchParams` |
+| `withRedux` | 将 Redux state 与 `dispatch` 映射到组件 props |
+| `withEzAntdConfig` | 为类组件注入 `ezAntdConfig` 与 `updateEzAntdConfig` |
+| `withAuth` | 按登录态、`permission` / `role` 鉴权，未通过时重定向至 `loginPath` 或 `forbiddenPath` |
+| `withRouteAuth` | 根据当前路由路径与 `getRoutePermissions()` 配置自动鉴权拦截 |
 
-## 🔧 开发与示例
+---
+
+## 从 `AdminLayout` 迁移至 `AppLayout`
+
+- **零破坏升级**：根入口继续导出 `AdminLayout`（指向与 `AppLayout` 同一组件实例）与 `AdminLayoutProp`（等同 `AppLayoutProps`），并标注 `@deprecated`，历史代码无需改动即可升级；推荐新代码统一改用 `AppLayout` 与 `AppLayoutProps`。
+- **默认明暗行为**：未显式传入 `theme` / `defaultTheme` / `themeConfig` 时，`AppLayout` 与 `PortalLayout` 统一跟随外层 `AntdConfigProvider` 明暗状态（浅色外层下左侧菜单栏同步为浅色）；如需固定默认暗色，可显式传入 `defaultTheme="dark"` 或 `defaultThemeConfig={{ mode: 'dark' }}`。
+- **内部类名统一**：组件内部样式类名已由 `.admin_layout_*` / `.admin_sider_menu*` / `.admin_mobile_*` 统一为 `.app_layout_*` / `.app_sider_menu*` / `.app_mobile_*`；如业务侧存在自定义样式覆盖，按前缀替换即可。
+
+---
+
+## 本地开发与脚本
 
 ```bash
 # 安装依赖
 npm install
 
-# 启动全组件交互示例（Vite 实时热更新源码）
+# 启动全组件交互式示例应用（实时源码热更新，支持一键切换 AppLayout / PortalLayout 外壳）
 npm run dev:example
 
-# 监听模式构建组件库
+# 监听模式构建组件库 / 本地 npm link 联调
 npm run watch
-
-# 完整构建（Lint + 类型检查 + Vite 打包）
-npm run build
-
-# 类型检查
-npm run type-check
+npm run link:watch
 
 # 代码检查（ESLint 10 Flat Config）
 npm run lint
 
-# 运行单元测试 / 覆盖率报告
+# TypeScript 类型检查
+npm run type-check
+
+# 运行单元测试 / UI 模式 / 覆盖率报告
 npm test -- --run
+npm run test:ui
 npm run test:coverage
+
+# 完整生产构建（Lint + tsc + Vite 打包 + 类型声明生成）
+npm run build
 
 # 启动 / 构建 Storybook
 npm run storybook
 npm run build-storybook
 ```
 
-## 📝 TypeScript
+---
 
-所有组件、Hook 与 HOC 均提供完整的 TypeScript 类型定义和 JSDoc 注释：
+## TypeScript、浏览器支持与协议
 
-```tsx
-import { RemoteSelect, type RemoteSelectProp } from 'ez-react-antd';
-
-const props: RemoteSelectProp = {
-  api: '/api/users',
-  labelKey: 'name',
-  valueKey: 'id',
-  onChange: (value) => console.log(value),
-};
-```
-
-## 🌐 浏览器支持
-
-- Chrome >= 90
-- Firefox >= 88
-- Safari >= 14
-- Edge >= 90
-
-## 📄 License
-
-MIT
-
-## 🤝 贡献
-
-欢迎提交 Issue 和 Pull Request！
+- **TypeScript**：开箱提供完整 `.d.ts` 声明，并重新导出 Ant Design 常用表格类型（`ColumnsType`、`ColumnType`、`TableProps`、`TableRowSelection`），确保与业务项目类型一致。
+- **浏览器支持**：Chrome >= 90、Firefox >= 88、Safari >= 14、Edge >= 90。
+- **License**：MIT
+- **贡献**：欢迎提交 Issue 与 Pull Request。
