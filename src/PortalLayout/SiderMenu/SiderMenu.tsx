@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Menu } from 'antd';
 import type { MenuProps } from 'antd';
 import type { PortalMenuItem, PortalMenuPermissionChecker, PortalTheme } from '../types';
@@ -10,6 +10,137 @@ import {
   renderPortalIcon,
 } from '../utils';
 import './SiderMenu.less';
+
+const VISIBLE_EDGE_PADDING = 16;
+const SUBMENU_EXPAND_FALLBACK_MS = 650;
+const SUBMENU_LISTEN_WINDOW_MS = 1200;
+
+/**
+ * 收起态悬浮子菜单定位配置：开启 shiftY 纵向平移，防止长子菜单撑破 100vh 视口触发整页滚动
+ */
+const SUBMENU_BUILTIN_PLACEMENTS: MenuProps['builtinPlacements'] = {
+  rightTop: {
+    points: ['tl', 'tr'],
+    overflow: { adjustX: 1, adjustY: 1, shiftY: true },
+  },
+  rightBottom: {
+    points: ['bl', 'br'],
+    overflow: { adjustX: 1, adjustY: 1, shiftY: true },
+  },
+  leftTop: {
+    points: ['tr', 'tl'],
+    overflow: { adjustX: 1, adjustY: 1, shiftY: true },
+  },
+  leftBottom: {
+    points: ['br', 'bl'],
+    overflow: { adjustX: 1, adjustY: 1, shiftY: true },
+  },
+};
+
+/**
+ * 向上查找最近的纵向可滚动祖先容器（不穿透至 body/html，避免劫持外层页面滚动）
+ */
+function findScrollableAncestor(element: HTMLElement | null): HTMLElement | null {
+  let current = element?.parentElement ?? null;
+  while (current && current !== document.body && current !== document.documentElement) {
+    const { overflowY } = window.getComputedStyle(current);
+    if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') {
+      return current;
+    }
+    current = current.parentElement;
+  }
+  return null;
+}
+
+/**
+ * 判断系统是否开启减少动态效果偏好
+ */
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+interface ScrollMenuResult {
+  positioned: boolean;
+  targetScrollTop: number | null;
+}
+
+/**
+ * 将当前选中的菜单项滚入侧栏纵向滚动容器的可视区
+ *
+ * @param wrapper 菜单包裹容器
+ * @param collapsed 侧栏是否处于收起状态
+ * @param behavior 滚动行为（首屏即时定位或后续平滑滚动）
+ * @param lastScrolledTarget 本次定位周期内最近一次已发出的目标 scrollTop，避免平滑滚动中途重复触发
+ * @returns 定位状态与本次滚动目标位置
+ */
+function scrollSelectedMenuIntoView(
+  wrapper: HTMLElement | null,
+  collapsed: boolean,
+  behavior: ScrollBehavior,
+  lastScrolledTarget: number | null
+): ScrollMenuResult {
+  if (!wrapper) {
+    return { positioned: false, targetScrollTop: lastScrolledTarget };
+  }
+
+  const selector = collapsed
+    ? '.ant-menu-item-selected, .ant-menu-submenu-selected > .ant-menu-submenu-title'
+    : '.ant-menu-item-selected';
+  const selectedEl = wrapper.querySelector<HTMLElement>(selector);
+  if (!selectedEl) {
+    return { positioned: false, targetScrollTop: lastScrolledTarget };
+  }
+
+  const scrollContainer = findScrollableAncestor(wrapper);
+  if (!scrollContainer) {
+    return { positioned: false, targetScrollTop: lastScrolledTarget };
+  }
+
+  const containerRect = scrollContainer.getBoundingClientRect();
+  const itemRect = selectedEl.getBoundingClientRect();
+  if (containerRect.height <= 0 || itemRect.height <= 0) {
+    return { positioned: false, targetScrollTop: lastScrolledTarget };
+  }
+
+  const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
+  const effectivePadding = Math.min(
+    VISIBLE_EDGE_PADDING,
+    Math.max(0, (containerRect.height - itemRect.height) / 4)
+  );
+  const isFullyVisible =
+    itemRect.top >= containerRect.top + effectivePadding
+    && itemRect.bottom <= containerRect.bottom - effectivePadding;
+
+  if (isFullyVisible || maxScrollTop <= 0) {
+    return { positioned: true, targetScrollTop: lastScrolledTarget };
+  }
+
+  const itemOffsetTop = itemRect.top - containerRect.top + scrollContainer.scrollTop;
+  const centeredTop = itemOffsetTop - (scrollContainer.clientHeight - itemRect.height) / 2;
+  const nextScrollTop = Math.min(Math.max(0, centeredTop), maxScrollTop);
+
+  if (
+    Math.abs(nextScrollTop - scrollContainer.scrollTop) < 1
+    || (lastScrolledTarget !== null && Math.abs(nextScrollTop - lastScrolledTarget) < 1)
+  ) {
+    return { positioned: true, targetScrollTop: lastScrolledTarget };
+  }
+
+  const effectiveBehavior: ScrollBehavior =
+    behavior === 'smooth' && !prefersReducedMotion() ? 'smooth' : 'auto';
+
+  if (typeof scrollContainer.scrollTo === 'function') {
+    scrollContainer.scrollTo({ top: nextScrollTop, behavior: effectiveBehavior });
+  } else {
+    scrollContainer.scrollTop = nextScrollTop;
+  }
+
+  return { positioned: true, targetScrollTop: nextScrollTop };
+}
 
 /**
  * 门户侧边栏导航菜单属性
@@ -97,17 +228,23 @@ const SiderMenu: React.FC<PortalSiderMenuProps> = ({
   collapsed = false,
   checkMenuPermission,
 }) => {
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const hasAutoScrolledRef = useRef(false);
   const [prevMenus, setPrevMenus] = useState<PortalMenuItem[]>(menus);
   const [prevCurrentMenuId, setPrevCurrentMenuId] = useState<string | undefined>(currentMenuId);
+  const [prevCollapsed, setPrevCollapsed] = useState<boolean>(collapsed);
   const [userOpenKeys, setUserOpenKeys] = useState<string[] | undefined>(undefined);
 
-  // 菜单树或当前激活菜单变化时重置手动展开记录，自动展开新激活菜单的父级链
-  if (prevMenus !== menus || prevCurrentMenuId !== currentMenuId) {
+  // 菜单树、当前激活菜单或侧栏折叠状态变化时重置手动展开记录，恢复展开态后自动展开激活菜单的父级链
+  if (prevMenus !== menus || prevCurrentMenuId !== currentMenuId || prevCollapsed !== collapsed) {
     if (prevMenus !== menus) {
       setPrevMenus(menus);
     }
     if (prevCurrentMenuId !== currentMenuId) {
       setPrevCurrentMenuId(currentMenuId);
+    }
+    if (prevCollapsed !== collapsed) {
+      setPrevCollapsed(collapsed);
     }
     if (userOpenKeys !== undefined) {
       setUserOpenKeys(undefined);
@@ -140,6 +277,9 @@ const SiderMenu: React.FC<PortalSiderMenuProps> = ({
   };
 
   const handleOpenChange: MenuProps['onOpenChange'] = (keys) => {
+    if (collapsed) {
+      return;
+    }
     setUserOpenKeys(keys);
   };
 
@@ -148,18 +288,127 @@ const SiderMenu: React.FC<PortalSiderMenuProps> = ({
       ? 'portal_sider_menu portal_sider_menu_dark'
       : 'portal_sider_menu portal_sider_menu_light';
 
+  const menuClassNames = useMemo<MenuProps['classNames']>(
+    () => ({
+      popup: {
+        root:
+          theme === 'dark'
+            ? 'portal_sider_menu_popup portal_sider_menu_popup_dark'
+            : 'portal_sider_menu_popup portal_sider_menu_popup_light',
+      },
+    }),
+    [theme]
+  );
+
+  // 当前选中菜单初始化、切换或侧栏展开时，自动将不可见的选中菜单滚入可视区
+  useEffect(() => {
+    if (!currentMenuId) {
+      return undefined;
+    }
+
+    const wrapper = wrapperRef.current;
+    if (!wrapper) {
+      return undefined;
+    }
+
+    const scrollContainer = findScrollableAncestor(wrapper);
+    const behavior: ScrollBehavior = hasAutoScrolledRef.current ? 'smooth' : 'auto';
+    let cancelled = false;
+    let lastScrolledTarget: number | null = null;
+    let rafId = 0;
+    let transitionRafId = 0;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+    let windowEndTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const runScroll = (force = false) => {
+      if (cancelled) {
+        return;
+      }
+      // 子菜单折叠/展开动画进行中时 scrollHeight 尚未稳定，待动画结束后再精准滚入
+      if (!force && wrapper.querySelector('.ant-motion-collapse')) {
+        return;
+      }
+      const result = scrollSelectedMenuIntoView(wrapper, collapsed, behavior, lastScrolledTarget);
+      lastScrolledTarget = result.targetScrollTop;
+      if (result.positioned) {
+        hasAutoScrolledRef.current = true;
+      }
+    };
+
+    const stopListening = () => {
+      cancelled = true;
+      if (rafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (transitionRafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(transitionRafId);
+        transitionRafId = 0;
+      }
+      if (fallbackTimer !== undefined) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = undefined;
+      }
+      if (windowEndTimer !== undefined) {
+        clearTimeout(windowEndTimer);
+        windowEndTimer = undefined;
+      }
+      wrapper.removeEventListener('transitionend', handleTransitionEnd);
+      if (scrollContainer) {
+        scrollContainer.removeEventListener('wheel', stopListening);
+        scrollContainer.removeEventListener('touchmove', stopListening);
+        scrollContainer.removeEventListener('pointerdown', stopListening);
+      }
+    };
+
+    const handleTransitionEnd = (event: TransitionEvent) => {
+      if (event.propertyName === 'height') {
+        if (transitionRafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(transitionRafId);
+        }
+        if (typeof requestAnimationFrame === 'function') {
+          transitionRafId = requestAnimationFrame(() => runScroll(true));
+        } else {
+          runScroll(true);
+        }
+      }
+    };
+
+    if (typeof requestAnimationFrame === 'function') {
+      rafId = requestAnimationFrame(() => runScroll(false));
+    } else {
+      runScroll(false);
+    }
+
+    wrapper.addEventListener('transitionend', handleTransitionEnd);
+    if (scrollContainer) {
+      scrollContainer.addEventListener('wheel', stopListening, { passive: true });
+      scrollContainer.addEventListener('touchmove', stopListening, { passive: true });
+      scrollContainer.addEventListener('pointerdown', stopListening, { passive: true });
+    }
+
+    fallbackTimer = setTimeout(() => runScroll(true), SUBMENU_EXPAND_FALLBACK_MS);
+    windowEndTimer = setTimeout(stopListening, SUBMENU_LISTEN_WINDOW_MS);
+
+    return stopListening;
+  }, [currentMenuId, menus, collapsed]);
+
   return (
-    <Menu
-      theme={theme}
-      className={menuClassName}
-      mode="inline"
-      inlineIndent={12}
-      onClick={handleMenuClick}
-      onOpenChange={handleOpenChange}
-      selectedKeys={selectedKeys}
-      openKeys={collapsed ? undefined : (userOpenKeys ?? autoOpenKeys)}
-      items={menuItems}
-    />
+    <div ref={wrapperRef} className="portal_sider_menu_wrapper">
+      <Menu
+        theme={theme}
+        className={menuClassName}
+        classNames={menuClassNames}
+        builtinPlacements={SUBMENU_BUILTIN_PLACEMENTS}
+        mode="inline"
+        inlineIndent={12}
+        onClick={handleMenuClick}
+        onOpenChange={handleOpenChange}
+        selectedKeys={selectedKeys}
+        openKeys={collapsed ? undefined : (userOpenKeys ?? autoOpenKeys)}
+        items={menuItems}
+      />
+    </div>
   );
 };
 

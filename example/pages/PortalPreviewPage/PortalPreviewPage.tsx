@@ -206,6 +206,80 @@ const DynamicSecurityTab: React.FC<DynamicSecurityTabProps> = ({
   );
 };
 
+const LONG_MENU_LABELS = [
+  '订单中心总览',
+  '商品类目管理',
+  '库存预警监控',
+  '仓储物流调度',
+  '供应商档案库',
+  '采购计划审批',
+  '财务对账明细',
+  '发票开具管理',
+  '结算周期配置',
+  '客户分级运营',
+  '会员积分规则',
+  '优惠券投放台',
+  '促销活动编排',
+  '渠道分销看板',
+  '售后工单处理',
+  '退款审核记录',
+  '风控规则引擎',
+  '异常交易拦截',
+  '经营分析大盘',
+  '转化漏斗报表',
+  '留存趋势分析',
+  '实时流量监控',
+  '消息推送模板',
+  '站内通知记录',
+  '短信通道管理',
+  '邮件回执追踪',
+  '组织架构维护',
+  '岗位职责配置',
+  '数据权限策略',
+  '接口密钥管理',
+  '开放平台应用',
+  '定时任务调度',
+  '消息队列监控',
+  '缓存命中分析',
+  '文件存储管理',
+  '导出任务中心',
+  '多语言词条库',
+  '系统参数设置',
+  '操作行为追踪',
+  '安全审计日志',
+];
+
+const LONG_MENU_ICONS = [
+  'antd$FileTextOutlined',
+  'antd$AppstoreOutlined',
+  'antd$DashboardOutlined',
+  'antd$TableOutlined',
+  'antd$BarChartOutlined',
+  'antd$DatabaseOutlined',
+  'antd$CloudOutlined',
+  'antd$SettingOutlined',
+  'antd$TeamOutlined',
+  'antd$AuditOutlined',
+];
+
+/**
+ * 构建 40 项长列表子菜单演示数据
+ */
+function buildLongMenuItems(count = 40): PortalMenuItem[] {
+  return Array.from({ length: count }, (_, index) => {
+    const seq = String(index + 1).padStart(2, '0');
+    const label = LONG_MENU_LABELS[index] ?? `业务子模块 ${seq}`;
+    return {
+      id: `long-menu-item-${seq}`,
+      title: `${seq} · ${label}`,
+      path: `/demo/long-menu/${seq}`,
+      icon: LONG_MENU_ICONS[index % LONG_MENU_ICONS.length],
+      type: 'menu',
+      openType: 'custom',
+    };
+  });
+}
+
 const PORTAL_MENUS: PortalMenuItem[] = [
   {
     id: 'sys-foundation',
@@ -459,6 +533,13 @@ const PORTAL_MENUS: PortalMenuItem[] = [
             ],
           },
         ],
+      },
+      {
+        id: 'group-long-menu',
+        title: '长列表菜单（40 项）',
+        type: 'group',
+        icon: 'antd$UnorderedListOutlined',
+        children: buildLongMenuItems(40),
       },
     ],
   },
@@ -1063,6 +1144,42 @@ const PortalPreviewPage: React.FC<PortalPreviewPageProps> = ({
             tab={tab}
             helpers={helpers}
           />
+        );
+      }
+      if (tab.key.startsWith('long-menu-item-')) {
+        return (
+          <div key={tab.refreshVersion ?? 0} className="portal-preview-page__custom-tab">
+            <Card
+              title={
+                <Space size={8}>
+                  <AppstoreOutlined style={{ color: '#4c6fff' }} />
+                  <span>{tab.titleText || tab.key}</span>
+                  <Tag color="blue">40 项长列表演示</Tag>
+                </Space>
+              }
+              extra={
+                <Space size={8}>
+                  <Button size="small" icon={<ReloadOutlined />} onClick={helpers.refresh}>
+                    刷新
+                  </Button>
+                  <Button size="small" danger onClick={helpers.close}>
+                    关闭
+                  </Button>
+                </Space>
+              }
+            >
+              <Descriptions bordered size="small" column={2}>
+                <Descriptions.Item label="菜单 ID">{tab.key}</Descriptions.Item>
+                <Descriptions.Item label="演示路径">{tab.menu?.path || '-'}</Descriptions.Item>
+                <Descriptions.Item label="打开方式">
+                  <Tag color="purple">{tab.menu?.openType || 'custom'}</Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="刷新次数">
+                  <Tag color="geekblue">{tab.refreshVersion ?? 0}</Tag>
+                </Descriptions.Item>
+              </Descriptions>
+            </Card>
+          </div>
         );
       }
       return undefined;
