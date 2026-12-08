@@ -191,7 +191,10 @@ const IframeContainer: React.FC<PortalIframeContainerProps> = ({
       <iframe
         title={title}
         src={currentSrc}
-        className="portal_iframe_container_frame"
+        className={cx(
+          'portal_iframe_container_frame',
+          status === 'loading' && 'portal_iframe_container_frame_loading'
+        )}
         onLoad={(event) => {
           const iframe = event.currentTarget;
           setStatus('loaded');

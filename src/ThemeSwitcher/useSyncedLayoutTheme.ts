@@ -63,6 +63,8 @@ export interface UseSyncedLayoutThemeResult {
   resetSyncedTheme: (options?: { persist?: boolean }) => Required<LayoutThemeConfig>;
 }
 
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
 /**
  * 监听操作系统明暗配色偏好
  */
@@ -277,20 +279,25 @@ export function useSyncedLayoutTheme(
     themeConfigRef.current = themeConfig;
   }, [themeConfig]);
 
-  // 可选同步 document.body 背景色与文字色（卸载或停用时自动还原原始内联样式）
+  // 可选同步 document.documentElement 与 document.body 背景色及文字色（绘制前同步，卸载或停用时自动还原原始内联样式）
   const originalBodyStyleRef = useRef<{
     captured: boolean;
+    htmlBackgroundColor: string;
     backgroundColor: string;
     color: string;
-  }>({ captured: false, backgroundColor: '', color: '' });
+  }>({ captured: false, htmlBackgroundColor: '', backgroundColor: '', color: '' });
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (typeof document === 'undefined' || !document.body) {
       return undefined;
     }
+    const rootEl = document.documentElement;
     const shouldSyncBody = enabled && syncBodyBackground && syncedTheme !== null;
     if (!shouldSyncBody) {
       if (originalBodyStyleRef.current.captured) {
+        if (rootEl) {
+          rootEl.style.backgroundColor = originalBodyStyleRef.current.htmlBackgroundColor;
+        }
         document.body.style.backgroundColor = originalBodyStyleRef.current.backgroundColor;
         document.body.style.color = originalBodyStyleRef.current.color;
         originalBodyStyleRef.current.captured = false;
@@ -301,6 +308,7 @@ export function useSyncedLayoutTheme(
     if (!originalBodyStyleRef.current.captured) {
       originalBodyStyleRef.current = {
         captured: true,
+        htmlBackgroundColor: rootEl ? rootEl.style.backgroundColor : '',
         backgroundColor: document.body.style.backgroundColor,
         color: document.body.style.color,
       };
@@ -308,6 +316,9 @@ export function useSyncedLayoutTheme(
 
     if (typeof antdTheme?.getDesignToken === 'function') {
       const designToken = antdTheme.getDesignToken(antdThemeConfig);
+      if (rootEl) {
+        rootEl.style.backgroundColor = designToken.colorBgLayout;
+      }
       document.body.style.backgroundColor = designToken.colorBgLayout;
       document.body.style.color = designToken.colorText;
     }
@@ -315,9 +326,13 @@ export function useSyncedLayoutTheme(
     return undefined;
   }, [antdThemeConfig, enabled, syncBodyBackground, syncedTheme]);
 
-  useEffect(
+  useIsomorphicLayoutEffect(
     () => () => {
       if (typeof document !== 'undefined' && document.body && originalBodyStyleRef.current.captured) {
+        if (document.documentElement) {
+          document.documentElement.style.backgroundColor =
+            originalBodyStyleRef.current.htmlBackgroundColor;
+        }
         document.body.style.backgroundColor = originalBodyStyleRef.current.backgroundColor;
         document.body.style.color = originalBodyStyleRef.current.color;
         originalBodyStyleRef.current.captured = false;

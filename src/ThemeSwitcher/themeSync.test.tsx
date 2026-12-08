@@ -553,6 +553,7 @@ describe('themeSync & useSyncedLayoutTheme', () => {
   });
 
   it('useSyncedLayoutTheme syncBodyBackground updates document.body styles and restores originals on unmount', () => {
+    document.documentElement.style.backgroundColor = 'rgb(1, 2, 3)';
     document.body.style.backgroundColor = 'rgb(12, 34, 56)';
     document.body.style.color = 'rgb(78, 90, 123)';
 
@@ -577,6 +578,9 @@ describe('themeSync & useSyncedLayoutTheme', () => {
 
     const { unmount } = renderHook(() => useSyncedLayoutTheme({ syncBodyBackground: true }));
 
+    expect(normalizeSyncComparableColor(document.documentElement.style.backgroundColor)).toBe(
+      normalizeSyncComparableColor(expectedDarkTokens.colorBgLayout),
+    );
     expect(normalizeSyncComparableColor(document.body.style.backgroundColor)).toBe(
       normalizeSyncComparableColor(expectedDarkTokens.colorBgLayout),
     );
@@ -586,6 +590,7 @@ describe('themeSync & useSyncedLayoutTheme', () => {
 
     unmount();
 
+    expect(document.documentElement.style.backgroundColor).toBe('rgb(1, 2, 3)');
     expect(document.body.style.backgroundColor).toBe('rgb(12, 34, 56)');
     expect(document.body.style.color).toBe('rgb(78, 90, 123)');
   });

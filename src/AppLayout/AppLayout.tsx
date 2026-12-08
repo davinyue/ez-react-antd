@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { App as AntdApp, ConfigProvider as AntdConfigProvider, Layout, theme as antdTheme } from 'antd';
 import type { ThemeConfig } from 'antd';
 import { MenuUnfoldOutlined, MenuFoldOutlined } from '@ant-design/icons';
@@ -53,23 +53,30 @@ function includesAntdAlgorithm(
   return Array.isArray(algorithm) ? algorithm.includes(target) : algorithm === target;
 }
 
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
 /**
- * 在 iframe 自动接管门户主题时，同步 `document.body` 背景色与文字色以消除暗黑模式白底残留
+ * 在 iframe 自动接管门户主题时，绘制前同步 `document.documentElement` 与 `document.body` 背景色及文字色以消除暗黑模式白底残留
  */
 const IframeBodyThemeSync: React.FC<{ enabled: boolean }> = ({ enabled }) => {
   const { token } = useEzToken();
   const originalStyleRef = useRef<{
     captured: boolean;
+    htmlBackgroundColor: string;
     backgroundColor: string;
     color: string;
-  }>({ captured: false, backgroundColor: '', color: '' });
+  }>({ captured: false, htmlBackgroundColor: '', backgroundColor: '', color: '' });
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (typeof document === 'undefined' || !document.body) {
       return;
     }
+    const rootEl = document.documentElement;
     if (!enabled) {
       if (originalStyleRef.current.captured) {
+        if (rootEl) {
+          rootEl.style.backgroundColor = originalStyleRef.current.htmlBackgroundColor;
+        }
         document.body.style.backgroundColor = originalStyleRef.current.backgroundColor;
         document.body.style.color = originalStyleRef.current.color;
         originalStyleRef.current.captured = false;
@@ -79,17 +86,25 @@ const IframeBodyThemeSync: React.FC<{ enabled: boolean }> = ({ enabled }) => {
     if (!originalStyleRef.current.captured) {
       originalStyleRef.current = {
         captured: true,
+        htmlBackgroundColor: rootEl ? rootEl.style.backgroundColor : '',
         backgroundColor: document.body.style.backgroundColor,
         color: document.body.style.color,
       };
+    }
+    if (rootEl) {
+      rootEl.style.backgroundColor = token.colorBgLayout;
     }
     document.body.style.backgroundColor = token.colorBgLayout;
     document.body.style.color = token.colorText;
   }, [enabled, token.colorBgLayout, token.colorText]);
 
-  useEffect(
+  useIsomorphicLayoutEffect(
     () => () => {
       if (typeof document !== 'undefined' && document.body && originalStyleRef.current.captured) {
+        if (document.documentElement) {
+          document.documentElement.style.backgroundColor =
+            originalStyleRef.current.htmlBackgroundColor;
+        }
         document.body.style.backgroundColor = originalStyleRef.current.backgroundColor;
         document.body.style.color = originalStyleRef.current.color;
         originalStyleRef.current.captured = false;
