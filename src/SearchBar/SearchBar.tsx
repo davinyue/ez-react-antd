@@ -21,7 +21,7 @@
 import React, { CSSProperties, useContext, useEffect, useId, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Form, Button, Input, type ColProps, type FormInstance } from 'antd';
-import { connect } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import {
   DeleteOutlined,
   FilterOutlined,
@@ -1411,8 +1411,10 @@ export class SearchBar extends React.Component<SearchBarInternalProps, SearchBar
                   className={`ez-search-bar__inline-host${isNarrow ? ' ez-search-bar__inline-host--narrow' : ''}`}
                 >
                   {this.props.children}
+                  {/* eslint-disable-next-line @typescript-eslint/no-deprecated -- 向后兼容已废弃的 moreItem 属性 */}
                   {this.props.moreItem ? (
                     <MoreItemScopeContext.Provider value={true}>
+                      {/* eslint-disable-next-line @typescript-eslint/no-deprecated -- 向后兼容已废弃的 moreItem 属性 */}
                       {this.props.moreItem}
                     </MoreItemScopeContext.Provider>
                   ) : null}
@@ -1528,45 +1530,28 @@ export class SearchBar extends React.Component<SearchBarInternalProps, SearchBar
 }
 
 /**
- * 将 Redux state 映射到组件 props
- *
- * @param state Redux 全局 state
- * @param props 组件自身的 props
- * @returns 映射后的 props 对象
- */
-function stateMapProps(state: any, props: SearchBarProps) {
-  const { modelName } = props;
-  let { paramName } = props;
-  if (!paramName) {
-    paramName = SearchBar.defaultProps.paramName || 'queryParam';
-  }
-  const searchModel = state[modelName] || {};
-  return {
-    loading: searchModel.loading,
-    queryParam: searchModel[paramName!],
-  };
-}
-
-/**
- * SearchBar 样式包装壳，注入动态主题作用域 hashId 与 Ant Design 前缀
+ * SearchBar 样式与 Redux 状态包装壳，注入动态主题作用域 hashId、Ant Design 前缀及查询状态
  *
  * @param props SearchBar 组件属性
- * @returns 注入样式上下文后的 SearchBar 组件
+ * @returns 注入样式与 Redux 上下文后的 SearchBar 组件
  */
 function SearchBarWithStyle(props: SearchBarProps) {
   const { hashId, antPrefixCls } = useSearchBarStyle();
+  const paramName = props.paramName || SearchBar.defaultProps.paramName || 'queryParam';
+  const storeQueryParam = useSelector((state: any) => state[props.modelName]?.[paramName]);
+  const storeDispatch = useDispatch<Dispatch<PayloadAction>>();
   return (
     <SearchBar
       {...props}
+      queryParam={props.queryParam ?? storeQueryParam}
+      dispatch={props.dispatch ?? storeDispatch}
       styleHashId={hashId}
       antPrefixCls={antPrefixCls}
     />
   );
 }
 
-/** 使用 Redux connect 高阶组件包装后的 SearchBar */
-const ConnectedSearchBar = connect(stateMapProps)(SearchBarWithStyle);
-const NewSearchBar = Object.assign(ConnectedSearchBar, {
+const NewSearchBar = Object.assign(SearchBarWithStyle, {
   /** 静态属性:搜索项子组件 */
   Item: SearchBarItem,
 });

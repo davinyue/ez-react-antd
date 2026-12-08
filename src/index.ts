@@ -16,6 +16,7 @@ export { default as RemoteModalSelect } from './RemoteModalSelect';
 export { default as ErrorNotification } from './ErrorNotification';
 export { default as IconSelect } from './IconSelect';
 export { default as IconShow } from './IconSelect/IconShow';
+// eslint-disable-next-line @typescript-eslint/no-deprecated -- 保留历史兼容别名 AdminLayout 的对外导出
 export { default as AppLayout, AdminLayout } from './AppLayout';
 export {
     default as PortalLayout,
@@ -94,6 +95,7 @@ export type { IconSelectProps } from './IconSelect';
 export type { IconShowProps } from './IconSelect/IconShow';
 export type {
     AppLayoutProps,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- 保留历史兼容类型别名 AdminLayoutProp 的对外导出
     AdminLayoutProp,
     MenuDef,
     HeaderUserMenuItem,

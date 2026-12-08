@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vite
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
-import { createStore, UnknownAction } from 'redux';
+import { legacy_createStore as createStore, UnknownAction } from 'redux';
 import { ConfigProvider as AntdConfigProvider, DatePicker, Input, Select, theme as antdTheme } from 'antd';
 import SearchBar, { SearchBar as SearchBarClass } from './SearchBar';
 import RemoteSelect from '../RemoteSelect';
@@ -511,6 +511,7 @@ describe('SearchBar', () => {
       const { container } = renderSearchBar(
         <SearchBar
           modelName='user'
+          // eslint-disable-next-line @typescript-eslint/no-deprecated -- 兼容测试：验证已废弃 moreItem 属性在桌面端浮层渲染
           moreItem={
             <SearchBar.Item label='邮箱' name='email'>
               <Input />
@@ -951,11 +952,14 @@ describe('SearchBar', () => {
       const { container, dispatchedActions } = renderSearchBar(
         <SearchBar
           modelName='route'
+          // eslint-disable-next-line @typescript-eslint/no-deprecated -- 兼容测试：验证已废弃 moreItem 属性内的选项解析
           moreItem={
             <>
               <SearchBar.Item label='路由类型' name='routeType'>
                 <Select>
+                  {/* eslint-disable-next-line @typescript-eslint/no-deprecated -- 兼容测试：验证旧 Select.Option 子节点解析 */}
                   <Select.Option value='FRONTEND'>前端路由</Select.Option>
+                  {/* eslint-disable-next-line @typescript-eslint/no-deprecated -- 兼容测试：验证旧 Select.Option 子节点解析 */}
                   <Select.Option value='BACKEND'>后端接口</Select.Option>
                 </Select>
               </SearchBar.Item>

@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import { createStore } from 'redux';
+import { legacy_createStore as createStore } from 'redux';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import withRedux, { type WithReduxProps } from './withRedux';
 

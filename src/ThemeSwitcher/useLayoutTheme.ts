@@ -58,7 +58,9 @@ function useSystemDarkMode(): boolean {
       mediaQuery.addEventListener('change', handleChange);
       return () => mediaQuery.removeEventListener('change', handleChange);
     }
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- 兼容不支持 addEventListener 的旧版 Safari (< 14)
     mediaQuery.addListener(handleChange);
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- 兼容不支持 removeEventListener 的旧版 Safari (< 14)
     return () => mediaQuery.removeListener(handleChange);
   }, []);
 

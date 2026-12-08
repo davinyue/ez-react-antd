@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import { createStore } from 'redux';
+import { legacy_createStore as createStore } from 'redux';
 import type { TableProps } from 'antd';
 import RemoteTable from './RemoteTable';
 
@@ -248,6 +248,7 @@ describe('RemoteTable', () => {
           selectedRowKeys: ['prev-page-id', '1'],
           getCheckboxProps: (record) => ({ disabled: record.id === '3' }),
           onSelect,
+          // eslint-disable-next-line @typescript-eslint/no-deprecated -- 兼容测试：验证移动端全选仍透传旧 rowSelection.onSelectAll 回调
           onSelectAll,
           onChange,
         },

@@ -2,7 +2,7 @@ import React from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import { createStore, type UnknownAction } from 'redux';
+import { legacy_createStore as createStore, type UnknownAction } from 'redux';
 import { createTheme } from '@ant-design/cssinjs';
 import {
   App as AntdApp,

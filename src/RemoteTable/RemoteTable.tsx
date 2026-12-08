@@ -10,7 +10,7 @@ import {
   type TableColumnsType,
   type TableProps,
 } from 'antd';
-import { connect } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { Dispatch } from 'redux';
 import { PayloadAction } from '../types';
 import compare from '../utils/compare';
@@ -394,6 +394,7 @@ class RemoteTable extends React.Component<RemoteTableInternalProps, RemoteTableS
     const nextKeySet = new Set(nextKeys);
     const selectedRows = records.filter((item) => nextKeySet.has(this.getRowKey(item)));
 
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- 向后兼容调用方传入的 rowSelection.onSelectAll 回调
     rowSelection.onSelectAll?.(nextSelected, selectedRows, changeRows);
     rowSelection.onChange?.(nextKeys, selectedRows, { type: 'all' });
   }
@@ -697,28 +698,27 @@ class RemoteTable extends React.Component<RemoteTableInternalProps, RemoteTableS
   }
 }
 
-function stateMapProps(state: any, props: RemoteTableProp) {
-  const { modelName } = props;
-  let { dataStore } = props;
-  if (!dataStore) {
-    dataStore = RemoteTable.defaultProps.dataStore;
-  }
-  const tableModel = state[modelName] || {};
-  return {
-    loading: tableModel.loading,
-    pageData: tableModel[dataStore],
-  };
-}
-
 /**
- * 远程数据表格主题样式包装组件
- * @param props 远程数据表格属性（含 connect 注入字段）
+ * 远程数据表格主题样式与 Redux 状态包装组件
+ * @param props 远程数据表格属性
  * @returns 远程数据表格组件
  */
 function RemoteTableWithStyle(props: RemoteTableProp) {
   const { hashId, antPrefixCls } = useRemoteTableStyle();
-  return <RemoteTable {...props} styleHashId={hashId} antPrefixCls={antPrefixCls} />;
+  const dataStore = props.dataStore || RemoteTable.defaultProps.dataStore;
+  const storeLoading = useSelector((state: any) => state[props.modelName]?.loading);
+  const storePageData = useSelector((state: any) => state[props.modelName]?.[dataStore]);
+  const storeDispatch = useDispatch<Dispatch<PayloadAction>>();
+  return (
+    <RemoteTable
+      {...props}
+      loading={props.loading ?? storeLoading}
+      pageData={props.pageData ?? storePageData}
+      dispatch={props.dispatch ?? storeDispatch}
+      styleHashId={hashId}
+      antPrefixCls={antPrefixCls}
+    />
+  );
 }
 
-const connector = connect(stateMapProps);
-export default connector(RemoteTableWithStyle);
+export default RemoteTableWithStyle;

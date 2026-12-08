@@ -97,8 +97,7 @@ class RemoteTableSelectInner extends React.Component<
       isMobile: initialIsMobile,
     };
     this.handleSelectChangeOk = this.handleSelectChangeOk.bind(this);
-    this.handleSelectChange = this.handleSelectChange.bind(this);
-    this.handleSelectAllChange = this.handleSelectAllChange.bind(this);
+    this.handleSelectionChange = this.handleSelectionChange.bind(this);
     this.handleDrawerClose = this.handleDrawerClose.bind(this);
     this.handleClearTempSelection = this.handleClearTempSelection.bind(this);
     this.handleGridChange = this.handleGridChange.bind(this);
@@ -117,67 +116,28 @@ class RemoteTableSelectInner extends React.Component<
   }
 
   /**
-   * 处理选择变化的内部方法
-   * @param selected 是否选中
-   * @param changeRows 变化的行数据数组
+   * 处理表格行选择变化（配合 preserveSelectedRowKeys 保留跨页选中项）
+   * @param selectedRowKeys 当前已选中的主键数组
+   * @param selectedRows 当前可获取到的已选行数据数组（跨页未访问项可能为 undefined）
    */
-  _handleChange(selected: boolean, changeRows: any[]) {
+  handleSelectionChange(selectedRowKeys: React.Key[], selectedRows: any[]) {
     if (this.props.disabled) {
       return;
     }
-    if (this.props.limit === 1 && selected && changeRows.length > 0) {
-      const latestRow = changeRows[changeRows.length - 1];
-      const key = latestRow[this.props.primaryKey!];
-      this.keyMapRow[key] = latestRow;
-      this.setState({ selectedRowTempKeys: [key] });
+    const primaryKey = this.props.primaryKey!;
+    for (let i = 0; i < selectedRows.length; i++) {
+      const row = selectedRows[i];
+      if (row && row[primaryKey] !== undefined) {
+        this.keyMapRow[row[primaryKey]] = row;
+      }
+    }
+    if (this.props.limit === 1) {
+      const nextKeys =
+        selectedRowKeys.length > 0 ? [selectedRowKeys[selectedRowKeys.length - 1]] : [];
+      this.setState({ selectedRowTempKeys: nextKeys });
       return;
     }
-
-    if (selected) {
-      for (let i = 0; i < changeRows.length; i++) {
-        const changeRow = changeRows[i];
-        const key = changeRow[this.props.primaryKey!];
-        this.keyMapRow[key] = changeRow;
-      }
-    }
-
-    this.setState((prevState) => {
-      const selectedRowTempKeys = [...prevState.selectedRowTempKeys];
-      for (let i = 0; i < changeRows.length; i++) {
-        const changeRow = changeRows[i];
-        const key = changeRow[this.props.primaryKey!];
-        if (selected) {
-          if (!selectedRowTempKeys.includes(key)) {
-            selectedRowTempKeys.push(key);
-          }
-        } else {
-          const index = selectedRowTempKeys.indexOf(key);
-          if (index >= 0) {
-            selectedRowTempKeys.splice(index, 1);
-          }
-        }
-      }
-      return { selectedRowTempKeys };
-    });
-  }
-
-  /**
-   * 处理单行选择变化
-   * @param record 行数据
-   * @param selected 是否选中
-   */
-  handleSelectChange(record: any, selected: boolean) {
-    this._handleChange(selected, [record]);
-  }
-
-  /**
-   * 处理全选/取消全选
-   * @param selected 是否全选
-   * @param _selectedRows 已选中的行（未使用）
-   * @param changeRows 变化的行数据数组
-   */
-  handleSelectAllChange(selected: boolean, _selectedRows: any[], changeRows: any[]) {
-    this._handleChange(selected, changeRows);
+    this.setState({ selectedRowTempKeys: [...selectedRowKeys] });
   }
 
   /**
@@ -357,11 +317,11 @@ class RemoteTableSelectInner extends React.Component<
               {...(tableProps as RemoteTableProp)}
               rowSelection={{
                 fixed: true,
+                preserveSelectedRowKeys: true,
                 type: limit === 1 ? 'radio' : 'checkbox',
                 selectedRowKeys: selectedRowTempKeys,
                 getCheckboxProps: () => ({ disabled }),
-                onSelect: this.handleSelectChange,
-                onSelectAll: this.handleSelectAllChange,
+                onChange: this.handleSelectionChange,
               }}
             />
           </div>

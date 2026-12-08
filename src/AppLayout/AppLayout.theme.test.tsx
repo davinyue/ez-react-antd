@@ -629,6 +629,7 @@ describe('AppLayout CSS-in-JS 主题适配', () => {
 
   it('src/index.ts 同时导出 AppLayout、AdminLayout 与方案 B 同域同步 API，且不对外暴露内部模块 ThemeSwitcher、useLayoutTheme 与 PortalThemeSwitcher', () => {
     expect(rootExports.AppLayout).toBe(AppLayout);
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- 兼容测试：验证历史导出别名 AdminLayout
     expect(rootExports.AdminLayout).toBe(AppLayout);
     expect(rootExports.useSyncedLayoutTheme).toBe(useSyncedLayoutTheme);
     expect(rootExports.EZ_THEME_SYNC_STORAGE_KEY).toBe(EZ_THEME_SYNC_STORAGE_KEY);
@@ -644,6 +645,7 @@ describe('AppLayout CSS-in-JS 主题适配', () => {
     expect('readPersistedLayoutTheme' in rootExports).toBe(false);
     expect('useLayoutThemeBroadcaster' in rootExports).toBe(false);
 
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- 兼容测试：验证历史导出别名 AdminLayout 渲染行为
     const LegacyAdminLayout = rootExports.AdminLayout;
     const { container } = render(
       <ConfigProvider value={{}}>
