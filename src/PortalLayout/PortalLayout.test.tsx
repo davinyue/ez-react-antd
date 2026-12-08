@@ -2483,4 +2483,27 @@ describe('PortalLayout', () => {
     expect(readPersistedLayoutTheme('channel-B')).toEqual(channelBLight);
     expect(readPersistedLayoutTheme('channel-A')).toEqual(channelADark);
   });
+
+  it('centers brand logo and app name horizontally in expanded sider with ellipsis protection', () => {
+    const menus = createSampleMenus();
+    const { container } = render(
+      <PortalLayout menus={menus} appName="门户平台" defaultCollapsed={false} />,
+    );
+
+    expect(container.querySelector('.portal_layout_logo')).not.toBeNull();
+    expect(container.querySelector('.portal_layout_brand')).not.toBeNull();
+    expect(screen.getByText('门户平台')).toBeInTheDocument();
+
+    const allStyles = Array.from(document.head.querySelectorAll('style'))
+      .map((el) => el.textContent || '')
+      .join('\n');
+
+    expect(allStyles).toMatch(/\.portal_layout_logo\{[^}]*justify-content:center/);
+    expect(allStyles).toMatch(
+      /\.portal_layout_brand\{[^}]*justify-content:center[^}]*max-width:100%/,
+    );
+    expect(allStyles).toMatch(
+      /\.portal_layout_logo_txt\{[^}]*flex:0 1 auto[^}]*min-width:0/,
+    );
+  });
 });

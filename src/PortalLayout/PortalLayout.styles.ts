@@ -108,6 +108,7 @@ export const usePortalLayoutStyle = createEzStyle(
             padding: `0 ${token.paddingSM}px`,
             display: 'flex',
             alignItems: 'center',
+            justifyContent: 'center',
             transition:
               'padding var(--portal-collapse-transition), height var(--portal-collapse-transition)',
           },
@@ -115,8 +116,10 @@ export const usePortalLayoutStyle = createEzStyle(
           '.portal_layout_brand': {
             display: 'flex',
             alignItems: 'center',
+            justifyContent: 'center',
             gap: 10,
             minWidth: 0,
+            maxWidth: '100%',
 
             '&.portal_layout_brand_clickable': {
               cursor: 'pointer',
@@ -149,6 +152,8 @@ export const usePortalLayoutStyle = createEzStyle(
 
           '.portal_layout_logo_txt': {
             display: 'inline-block',
+            flex: '0 1 auto',
+            minWidth: 0,
             maxWidth: '100%',
             fontSize: token.fontSize,
             letterSpacing: '0.6px',
@@ -451,11 +456,6 @@ export const usePortalLayoutStyle = createEzStyle(
 
           [`.${antPrefixCls}-layout-sider-collapsed .portal_layout_logo`]: {
             padding: 0,
-            justifyContent: 'center',
-          },
-
-          [`.${antPrefixCls}-layout-sider-collapsed .portal_layout_brand`]: {
-            justifyContent: 'center',
           },
 
           [`.${antPrefixCls}-layout-sider-collapsed .portal_layout_menu_container`]: {
