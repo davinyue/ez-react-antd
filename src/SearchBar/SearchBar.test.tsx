@@ -1489,4 +1489,154 @@ describe('SearchBar', () => {
       expect(container.querySelector('.table_search_bar')).toBeInTheDocument();
     });
   });
+
+  describe('扩展操作菜单（extraActions / extraContent）', () => {
+    it('桌面宽屏将 extraContent 与 extraActions 渲染在右侧操作区并响应点击与语义类名', () => {
+      const onPrefix = vi.fn();
+      const onSync = vi.fn();
+      const { container } = renderSearchBar(
+        <SearchBar
+          modelName='user'
+          showAddMenu
+          className='custom-search-bar'
+          style={{ marginBottom: 12 }}
+          extraContent={<span data-testid='host-badge'>Host: 192.168.30.2:5175</span>}
+          extraActions={[
+            {
+              key: 'prefix',
+              label: '服务前缀',
+              tone: 'geekblue',
+              tooltip: '配置服务前缀',
+              onClick: onPrefix,
+            },
+            {
+              key: 'sync',
+              label: '同步服务与路由',
+              tone: 'cyan',
+              onClick: onSync,
+            },
+          ]}
+        >
+          <SearchBar.Item label='名称' name='name'>
+            <Input />
+          </SearchBar.Item>
+        </SearchBar>,
+        { width: 1280 }
+      );
+
+      const root = container.querySelector('.table_search_bar') as HTMLElement;
+      expect(root).toHaveClass('custom-search-bar');
+      expect(root.style.marginBottom).toBe('12px');
+
+      const rightArea = container.querySelector('.ez-search-bar__right') as HTMLElement;
+      expect(within(rightArea).getByTestId('host-badge')).toBeInTheDocument();
+      expect(rightArea.querySelector('.ez-search-bar__divider')).toBeInTheDocument();
+      expect(container.querySelector('.ez-search-bar__extra-row')).not.toBeInTheDocument();
+
+      const prefixBtn = within(rightArea).getByRole('button', { name: '服务前缀' });
+      const syncBtn = within(rightArea).getByRole('button', { name: '同步服务与路由' });
+      expect(prefixBtn).toHaveClass('ez-search-bar__btn-extra--geekblue');
+      expect(syncBtn).toHaveClass('ez-search-bar__btn-extra--cyan');
+
+      fireEvent.click(prefixBtn);
+      fireEvent.click(syncBtn);
+      expect(onPrefix).toHaveBeenCalledTimes(1);
+      expect(onSync).toHaveBeenCalledTimes(1);
+    });
+
+    it('移动端（< 600px）自动落至同卡第二行，超 2 项时启用两列网格', () => {
+      const { container } = renderSearchBar(
+        <SearchBar
+          modelName='user'
+          showAddMenu
+          extraActions={[
+            { key: 'a', label: '服务前缀', tone: 'geekblue' },
+            { key: 'b', label: '同步服务与路由', tone: 'cyan' },
+            { key: 'c', label: '导出配置', tone: 'default' },
+          ]}
+        >
+          <SearchBar.Item label='名称' name='name'>
+            <Input />
+          </SearchBar.Item>
+        </SearchBar>,
+        { width: 390 }
+      );
+
+      const extraRow = container.querySelector('.ez-search-bar__extra-row--narrow') as HTMLElement;
+      expect(extraRow).toBeInTheDocument();
+      expect(extraRow.querySelector('.ez-search-bar__extra-actions--grid')).toBeInTheDocument();
+      expect(within(extraRow).getByRole('button', { name: '服务前缀' })).toBeInTheDocument();
+      expect(within(extraRow).getByRole('button', { name: '同步服务与路由' })).toBeInTheDocument();
+      expect(within(extraRow).getByRole('button', { name: '导出配置' })).toBeInTheDocument();
+      expect(container.querySelector('.ez-search-bar__right .ez-search-bar__divider')).not.toBeInTheDocument();
+    });
+
+    it('中窄桌面空间不足时自动折行至同卡第二行避免挤压搜索区', () => {
+      const { container } = renderSearchBar(
+        <SearchBar
+          modelName='user'
+          showAddMenu
+          extraContent={<span>Host: 192.168.30.2:5175</span>}
+          extraActions={[
+            { key: 'sync', label: '同步服务与路由', tone: 'cyan' },
+          ]}
+        >
+          <SearchBar.Item label='服务名称' name='serviceName'>
+            <Input />
+          </SearchBar.Item>
+          <SearchBar.Item label='匹配 Host' name='hostPattern'>
+            <Input />
+          </SearchBar.Item>
+        </SearchBar>,
+        { width: 640 }
+      );
+
+      const extraRow = container.querySelector('.ez-search-bar__extra-row') as HTMLElement;
+      expect(extraRow).toBeInTheDocument();
+      expect(extraRow).not.toHaveClass('ez-search-bar__extra-row--narrow');
+      expect(within(extraRow).getByRole('button', { name: '同步服务与路由' })).toBeInTheDocument();
+    });
+
+    it('按 featurePointCode 与 hidden 自动过滤未授权项，全部隐藏时不残留分隔线与扩展行', () => {
+      const { store } = createTestStore({}, 'user');
+      setViewportWidth(1280);
+
+      const { container } = render(
+        <Provider store={store}>
+          <ConfigContext.Provider
+            value={{
+              ...mockConfig,
+              isAuthenticated: () => true,
+              hasPermission: (permission) =>
+                Array.isArray(permission)
+                  ? permission.includes('perm:allowed')
+                  : permission === 'perm:allowed',
+              getFeaturePointPermissions: () => ({
+                'btn:allowed': { requiresAuthentication: true, permissionIds: 'perm:allowed' },
+                'btn:denied': { requiresAuthentication: true, permissionIds: 'perm:denied' },
+              }),
+            }}
+          >
+            <SearchBar
+              modelName='user'
+              showAddMenu
+              extraActions={[
+                { key: 'denied', label: '无权按钮', featurePointCode: 'btn:denied' },
+                { key: 'hidden', label: '隐藏按钮', hidden: true },
+              ]}
+            >
+              <SearchBar.Item label='名称' name='name'>
+                <Input />
+              </SearchBar.Item>
+            </SearchBar>
+          </ConfigContext.Provider>
+        </Provider>
+      );
+
+      expect(screen.queryByRole('button', { name: '无权按钮' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '隐藏按钮' })).not.toBeInTheDocument();
+      expect(container.querySelector('.ez-search-bar__divider')).not.toBeInTheDocument();
+      expect(container.querySelector('.ez-search-bar__extra-row')).not.toBeInTheDocument();
+    });
+  });
 });

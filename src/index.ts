@@ -84,7 +84,12 @@ export type { LoadingProp } from './Loading';
 export type { DrawerClassProps } from './Drawer';
 export type { RemoteSelectProp } from './RemoteSelect';
 export type { RemoteTableProp } from './RemoteTable';
-export type { SearchBarProps, SearchBarItemProps } from './SearchBar';
+export type {
+    SearchBarProps,
+    SearchBarItemProps,
+    SearchBarExtraAction,
+    SearchBarExtraActionTone,
+} from './SearchBar';
 export type { LinkProp } from './Link';
 export type { RemoteCascaderProp } from './RemoteCascader';
 export type { RemoteTreeProp } from './RemoteTree';

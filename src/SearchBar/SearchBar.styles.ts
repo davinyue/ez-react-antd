@@ -27,11 +27,50 @@ export const useSearchBarStyle = createEzStyle('SearchBar', ({ token, antPrefixC
   const searchGradient = `linear-gradient(-45deg, ${token.colorPrimary}, ${token.colorPrimaryHover}, ${mixColors(token.colorPrimary, token.purple6, 0.35)}, ${token.colorPrimaryActive})`;
   const dangerGradient = `linear-gradient(-45deg, ${token.colorErrorActive}, ${token.colorError}, ${token.colorErrorHover}, ${mixColors(token.colorErrorHover, token.colorWarning, 0.35)})`;
 
+  const geekblueColor = isDark ? token.geekblue8 : token.geekblue7;
+  const geekblueBg = isDark
+    ? `linear-gradient(135deg, ${withAlpha(token.geekblue6, 0.24)}, ${withAlpha(token.blue6, 0.14)})`
+    : `linear-gradient(135deg, ${withAlpha(token.geekblue6, 0.11)}, ${withAlpha(token.blue6, 0.05)})`;
+  const geekblueBgHover = isDark
+    ? `linear-gradient(135deg, ${withAlpha(token.geekblue6, 0.36)}, ${withAlpha(token.blue6, 0.24)})`
+    : `linear-gradient(135deg, ${withAlpha(token.geekblue6, 0.18)}, ${withAlpha(token.blue6, 0.1)})`;
+  const geekblueBorder = withAlpha(
+    isDark ? token.geekblue7 : token.geekblue6,
+    isDark ? 0.5 : 0.3
+  );
+  const geekblueBorderHover = withAlpha(
+    isDark ? token.geekblue8 : token.geekblue6,
+    isDark ? 0.72 : 0.54
+  );
+
+  const cyanColor = isDark ? token.cyan8 : token.cyan7;
+  const cyanBg = isDark
+    ? `linear-gradient(135deg, ${withAlpha(token.cyan6, 0.22)}, ${withAlpha(token.green6, 0.12)})`
+    : `linear-gradient(135deg, ${withAlpha(token.cyan6, 0.12)}, ${withAlpha(token.green6, 0.05)})`;
+  const cyanBgHover = isDark
+    ? `linear-gradient(135deg, ${withAlpha(token.cyan6, 0.34)}, ${withAlpha(token.green6, 0.2)})`
+    : `linear-gradient(135deg, ${withAlpha(token.cyan6, 0.2)}, ${withAlpha(token.green6, 0.1)})`;
+  const cyanBorder = withAlpha(isDark ? token.cyan7 : token.cyan6, isDark ? 0.5 : 0.32);
+  const cyanBorderHover = withAlpha(isDark ? token.cyan8 : token.cyan6, isDark ? 0.72 : 0.56);
+
+  const primaryToneColor = isDark ? token.colorPrimaryTextHover : token.colorPrimaryText;
+  const primaryToneBg = withAlpha(token.colorPrimary, isDark ? 0.2 : 0.1);
+  const primaryToneBgHover = withAlpha(token.colorPrimary, isDark ? 0.3 : 0.17);
+  const primaryToneBorder = withAlpha(token.colorPrimary, isDark ? 0.48 : 0.32);
+  const primaryToneBorderHover = withAlpha(token.colorPrimary, isDark ? 0.7 : 0.55);
+
+  const dangerToneColor = isDark ? token.red8 : token.red7;
+  const dangerToneBg = withAlpha(token.colorError, isDark ? 0.2 : 0.09);
+  const dangerToneBgHover = withAlpha(token.colorError, isDark ? 0.3 : 0.16);
+  const dangerToneBorder = withAlpha(token.colorError, isDark ? 0.48 : 0.32);
+  const dangerToneBorderHover = withAlpha(token.colorError, isDark ? 0.7 : 0.55);
+
   return {
     '.table_search_bar': {
       position: 'relative',
       display: 'flex',
       flexDirection: 'column',
+      boxSizing: 'border-box',
       gap: token.marginXS,
       minHeight: controlHeight + 20,
       padding: `${Math.max(6, token.paddingXS + 2)}px ${token.paddingSM}px`,
@@ -462,6 +501,164 @@ export const useSearchBarStyle = createEzStyle('SearchBar', ({ token, antPrefixC
             color: token.colorTextDisabled,
             background: token.colorBgContainerDisabled,
             borderColor: token.colorBorder,
+          },
+        },
+      },
+
+      '& .ez-search-bar__divider': {
+        display: 'inline-block',
+        width: 1,
+        height: 18,
+        margin: '0 2px',
+        flexShrink: 0,
+        background: token.colorSplit,
+      },
+
+      '& .ez-search-bar__extra-content': {
+        display: 'inline-flex',
+        alignItems: 'center',
+        flexShrink: 0,
+        minWidth: 0,
+      },
+
+      '& .ez-search-bar__extra-row': {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: token.marginXS,
+        width: '100%',
+        paddingTop: token.paddingXS + 2,
+        borderTop: `1px solid ${token.colorSplit}`,
+
+        '&--narrow': {
+          flexDirection: 'column',
+          alignItems: 'stretch',
+
+          '& .ez-search-bar__extra-actions': {
+            width: '100%',
+            flexWrap: 'nowrap',
+
+            [`& > .${antPrefixCls}-btn`]: {
+              flex: '1 1 0',
+              minWidth: 0,
+              justifyContent: 'center',
+            },
+
+            '&--grid': {
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+
+              [`& > .${antPrefixCls}-btn`]: {
+                width: '100%',
+              },
+            },
+          },
+        },
+      },
+
+      '& .ez-search-bar__extra-actions': {
+        display: 'flex',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: token.marginXS,
+      },
+
+      [`& .ez-search-bar__btn-extra.${antPrefixCls}-btn`]: {
+        height: controlHeight,
+        padding: `0 ${token.paddingSM}px`,
+        fontWeight: 500,
+        borderRadius: token.borderRadiusLG,
+        boxShadow: 'none',
+        transition: `all ${token.motionDurationMid} ease`,
+
+        [`&:active:not(:disabled):not(.${antPrefixCls}-btn-disabled)`]: {
+          transform: 'translateY(0)',
+        },
+
+        [`&[disabled], &.${antPrefixCls}-btn-disabled`]: {
+          color: token.colorTextDisabled,
+          cursor: 'not-allowed',
+          background: token.colorBgContainerDisabled,
+          borderColor: token.colorBorder,
+          boxShadow: 'none',
+          transform: 'none',
+
+          '&:hover': {
+            color: token.colorTextDisabled,
+            background: token.colorBgContainerDisabled,
+            borderColor: token.colorBorder,
+            boxShadow: 'none',
+            transform: 'none',
+          },
+        },
+
+        '&.ez-search-bar__btn-extra--default': {
+          color: token.colorText,
+          background: token.colorBgContainer,
+          border: `1px solid ${token.colorBorder}`,
+
+          [`&:hover:not(:disabled):not(.${antPrefixCls}-btn-disabled)`]: {
+            color: token.colorPrimary,
+            background: token.colorPrimaryBg,
+            borderColor: token.colorPrimaryBorder,
+            transform: 'translateY(-1px)',
+          },
+        },
+
+        '&.ez-search-bar__btn-extra--primary': {
+          color: primaryToneColor,
+          background: primaryToneBg,
+          border: `1px solid ${primaryToneBorder}`,
+
+          [`&:hover:not(:disabled):not(.${antPrefixCls}-btn-disabled)`]: {
+            color: primaryToneColor,
+            background: primaryToneBgHover,
+            borderColor: primaryToneBorderHover,
+            boxShadow: `0 4px 12px ${withAlpha(token.colorPrimary, isDark ? 0.3 : 0.18)}`,
+            transform: 'translateY(-1px)',
+          },
+        },
+
+        '&.ez-search-bar__btn-extra--geekblue': {
+          color: geekblueColor,
+          background: geekblueBg,
+          border: `1px solid ${geekblueBorder}`,
+
+          [`&:hover:not(:disabled):not(.${antPrefixCls}-btn-disabled)`]: {
+            color: geekblueColor,
+            background: geekblueBgHover,
+            borderColor: geekblueBorderHover,
+            boxShadow: `0 4px 12px ${withAlpha(token.geekblue6, isDark ? 0.35 : 0.2)}`,
+            transform: 'translateY(-1px)',
+          },
+        },
+
+        '&.ez-search-bar__btn-extra--cyan': {
+          color: cyanColor,
+          background: cyanBg,
+          border: `1px solid ${cyanBorder}`,
+
+          [`&:hover:not(:disabled):not(.${antPrefixCls}-btn-disabled)`]: {
+            color: cyanColor,
+            background: cyanBgHover,
+            borderColor: cyanBorderHover,
+            boxShadow: `0 4px 12px ${withAlpha(token.cyan6, isDark ? 0.35 : 0.2)}`,
+            transform: 'translateY(-1px)',
+          },
+        },
+
+        '&.ez-search-bar__btn-extra--danger': {
+          color: dangerToneColor,
+          background: dangerToneBg,
+          border: `1px solid ${dangerToneBorder}`,
+
+          [`&:hover:not(:disabled):not(.${antPrefixCls}-btn-disabled)`]: {
+            color: dangerToneColor,
+            background: dangerToneBgHover,
+            borderColor: dangerToneBorderHover,
+            boxShadow: `0 4px 12px ${withAlpha(token.colorError, isDark ? 0.3 : 0.18)}`,
+            transform: 'translateY(-1px)',
           },
         },
       },
